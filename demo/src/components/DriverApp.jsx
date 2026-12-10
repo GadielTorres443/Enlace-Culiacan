@@ -15,8 +15,6 @@ import {
   ShieldCheck,
   MoreVertical,
   X,
-  Moon,
-  Sun,
   Siren,
   ArrowLeftRight,
   KeyRound,
@@ -34,7 +32,6 @@ import RouteSearchSelect from './RouteSearchSelect';
 import AppSelect from './AppSelect';
 import usePresence from '../hooks/usePresence';
 import SettingsPanel from './SettingsPanel';
-import { withThemeFade } from '../utils/themeFade';
 import { appScope } from '../hooks/useAppPrefs';
 import {
   ROUTES,
@@ -1474,17 +1471,6 @@ export default function DriverApp({
                 title="Actualizar con GPS real"
               >
                 <Crosshair size={13} />
-              </button>
-
-              <button
-                type="button"
-                className={`driver-icon-pill ${nightMode ? 'night-on' : ''}`}
-                onClick={() => withThemeFade(() => setNightMode((v) => !v))}
-                aria-pressed={nightMode}
-                aria-label="Activar o desactivar modo nocturno de cabina"
-                title={nightMode ? 'Cambiar a modo diurno' : 'Activar modo nocturno de cabina'}
-              >
-                {nightMode ? <Sun size={13} /> : <Moon size={13} />}
               </button>
 
               <button

@@ -2571,12 +2571,6 @@ input:focus-visible {
   box-shadow: var(--shadow-xs);
 }
 
-.driver-icon-pill.night-on {
-  background: var(--terra-100);
-  border-color: rgba(244, 214, 216, 0.28);
-  color: #fde047;
-}
-
 .offroute-alert-box {
   background: var(--warn-soft);
   border: 1.5px solid var(--warn);
