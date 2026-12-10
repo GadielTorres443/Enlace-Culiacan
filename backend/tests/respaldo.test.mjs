@@ -11,12 +11,15 @@ const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 
 
 test('respaldo: copia consistente, sin sesiones y con las últimas 14', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'enlace-resp-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const source = path.join(dir, 'origen.db');
   const out = path.join(dir, 'copias');
 
   const db = new DatabaseSync(source);
-  t.after(() => db.close()); // la base sigue abierta, como con el servidor encendido
+  // La base sigue abierta, como con el servidor encendido; en Windows hay que cerrarla antes de borrar
+  t.after(() => {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   db.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE gov_sessions (token TEXT); INSERT INTO gov_sessions VALUES ('secreto');
     CREATE TABLE drivers (name TEXT); INSERT INTO drivers VALUES ('uno');`);
