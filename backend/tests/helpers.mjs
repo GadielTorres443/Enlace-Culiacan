@@ -1,0 +1,107 @@
+// Levanta el servidor real en un puerto libre y con una base temporal (nunca la de producción)
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+export const GOV_USER = 'pruebas@example.test';
+export const GOV_PASS = 'clave-solo-para-pruebas';
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+export async function startServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'enlace-test-'));
+  const port = await freePort();
+  const child = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
+    cwd: BACKEND_DIR,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DB_PATH: path.join(dir, 'prueba.db'),
+      GOV_USER,
+      GOV_PASS,
+      TRUST_PROXY: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', (d) => (log += d));
+  child.stderr.on('data', (d) => (log += d));
+
+  const base = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    try {
+      if ((await fetch(`${base}/api/health`)).ok) break;
+    } catch {}
+    if (Date.now() > deadline || child.exitCode !== null) {
+      child.kill();
+      throw new Error(`El servidor de pruebas no arrancó:\n${log}`);
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
+  async function api(pathname, { method = 'GET', body, raw, token, driverToken, headers = {} } = {}) {
+    const res = await fetch(base + pathname, {
+      method,
+      headers: {
+        ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(driverToken ? { 'X-Driver-Token': driverToken } : {}),
+        ...headers,
+      },
+      body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {}
+    return { status: res.status, headers: res.headers, data, text };
+  }
+
+  async function stop() {
+    if (child.exitCode === null) {
+      const done = new Promise((r) => child.once('exit', r));
+      child.kill();
+      await done;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const login = async () =>
+    (await api('/api/auth/login', { method: 'POST', body: { username: GOV_USER, password: GOV_PASS } }))
+      .data.token;
+
+  return { base, port, api, login, stop, isAlive: () => child.exitCode === null, log: () => log };
+}
+
+let serial = 0;
+export function driverPayload(overrides = {}) {
+  serial += 1;
+  return {
+    firstName: 'Prueba',
+    paternalSurname: 'Apellido',
+    maternalSurname: 'Materno',
+    phone: '6671234567',
+    licenseNumber: `LIC-T${serial}`,
+    unitCode: `U-T${serial}`,
+    plate: `VXA-${100 + serial}`,
+    routeId: 'culiacan-0',
+    accessible: true,
+    ...overrides,
+  };
+}

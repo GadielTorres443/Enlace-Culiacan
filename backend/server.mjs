@@ -578,29 +578,35 @@ function readBody(req) {
     let totalBytes = 0;
     let exceeded = false;
     req.on('data', (chunk) => {
-      if (exceeded) return;
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       totalBytes += buf.length;
       if (totalBytes > 1e6) {
+        // Se descarta el resto para poder responder 413; un envío desmedido se corta
         exceeded = true;
-        const err = new Error('Payload demasiado grande');
-        err.statusCode = 413;
-        req.destroy();
-        reject(err);
+        chunks.length = 0;
+        if (totalBytes > 8e6) req.destroy();
         return;
       }
       chunks.push(buf);
     });
+    const fail = (message, statusCode) => {
+      const err = new Error(message);
+      err.statusCode = statusCode;
+      reject(err);
+    };
     req.on('end', () => {
-      if (exceeded) return;
+      if (exceeded) return fail('Payload demasiado grande', 413);
       if (totalBytes === 0) return resolve({});
+      let parsed;
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+        parsed = JSON.parse(Buffer.concat(chunks).toString('utf-8'));
       } catch {
-        const err = new Error('JSON inválido');
-        err.statusCode = 400;
-        reject(err);
+        return fail('JSON inválido', 400);
       }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return fail('JSON inválido', 400);
+      }
+      resolve(parsed);
     });
     req.on('error', reject);
   });
@@ -970,7 +976,13 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  const url = new URL(req.url, `http://localhost:${PORT}`);
+  // Una URL mal formada (p. ej. "//[") no debe tirar el proceso
+  let url;
+  try {
+    url = new URL(req.url, `http://localhost:${PORT}`);
+  } catch {
+    return sendJson(req, res, 400, { error: 'Solicitud inválida' });
+  }
   const pathname = url.pathname;
 
   try {
@@ -1601,25 +1613,27 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // Bloqueo por identificador (independiente de la IP): evita adivinar los 4 dígitos
-      const lockState = recoverFailures.get(identifier);
-      if (lockState && lockState.lockedUntil > Date.now()) {
-        return sendJson(req, res, 429, {
-          error: 'Demasiados intentos fallidos para este operador. Intente de nuevo en 15 minutos o contacte al Centro de Movilidad.',
-        });
-      }
-
       const row = db
         .prepare(
           'SELECT * FROM drivers WHERE UPPER(license_number) = ? OR UPPER(unit_code) = ? LIMIT 1'
         )
         .get(identifier, identifier);
 
+      // Bloqueo por operador (independiente de la IP): evita adivinar los 4 dígitos.
+      // Se cuenta por registro para que alternar licencia y número económico no duplique intentos.
+      const lockKey = row ? `id:${row.id}` : identifier;
+      const lockState = recoverFailures.get(lockKey);
+      if (lockState && lockState.lockedUntil > Date.now()) {
+        return sendJson(req, res, 429, {
+          error: 'Demasiados intentos fallidos para este operador. Intente de nuevo en 15 minutos o contacte al Centro de Movilidad.',
+        });
+      }
+
       const storedDigits = row ? String(row.phone || '').replace(/\D/g, '') : '';
       if (!row || !storedDigits.endsWith(phoneLast4)) {
-        const prev = recoverFailures.get(identifier);
+        const prev = recoverFailures.get(lockKey);
         const count = (prev && prev.lockedUntil <= Date.now() && prev.count < RECOVER_MAX_FAILS ? prev.count : 0) + 1;
-        recoverFailures.set(identifier, {
+        recoverFailures.set(lockKey, {
           count,
           lockedUntil: count >= RECOVER_MAX_FAILS ? Date.now() + RECOVER_LOCK_MS : 0,
         });
@@ -1629,7 +1643,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      recoverFailures.delete(identifier);
+      recoverFailures.delete(lockKey);
       // A new token unlinks any other device previously linked to this operator
       const driverToken = issueDriverToken(row.id);
       return sendJson(req, res, 200, { driver: formatDriverRow(row), driverToken });
