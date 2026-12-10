@@ -258,6 +258,8 @@ export function toPublicDriver(driver) {
   if (!driver) return driver;
   const publicDriver = { ...driver };
   for (const key of PRIVATE_DRIVER_FIELDS) delete publicDriver[key];
+  // La ubicación del pasajero que pide rampa solo la reciben su chofer y el panel de administración
+  delete publicDriver.rampCoords;
   return publicDriver;
 }
 

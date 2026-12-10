@@ -477,6 +477,28 @@ export default function App() {
     [registeredDrivers, myDriverId]
   );
   const isDriverActiveOnDevice = linkedDriverForSse?.status === 'active';
+
+  // La ubicación de quien pide rampa no viaja en el estado público: el chofer la pide con su token
+  const rampPending = Boolean(linkedDriverForSse?.rampRequested);
+  const hasRampCoords = Boolean(linkedDriverForSse?.rampCoords);
+  useEffect(() => {
+    if (!myDriverId || !rampPending || hasRampCoords) return undefined;
+    let active = true;
+    api
+      .getDriverProfile(myDriverId)
+      .then(({ driver }) => {
+        if (!active || !driver?.rampCoords) return;
+        setRegisteredDrivers((prev) =>
+          prev.map((d) =>
+            d.id === driver.id && d.rampRequested ? { ...d, rampCoords: driver.rampCoords } : d
+          )
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [myDriverId, rampPending, hasRampCoords, linkedDriverForSse?.rampStopName]);
   const pauseSseInBackground = tabHidden && !isDriverActiveOnDevice;
 
   const sseSubConfig = useMemo(() => {

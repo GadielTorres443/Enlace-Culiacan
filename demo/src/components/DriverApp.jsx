@@ -1360,9 +1360,7 @@ export default function DriverApp({
             selectedRouteId={currentBus.routeId}
             activeBusId={currentBus.id}
             passengerLocation={
-              currentBus.rampRequested
-                ? currentBus.rampCoords || passengerLocation
-                : null
+              currentBus.rampRequested ? currentBus.rampCoords : null
             }
             onMapClickLocation={(coords) => {
               if (onUpdateDriverLocation && myDriver?.id) {
