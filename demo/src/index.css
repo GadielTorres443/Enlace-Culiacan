@@ -1075,6 +1075,38 @@ input:focus-visible {
   filter: brightness(0.96);
 }
 
+/* Indicador del Modo DEMO en la app del Chofer */
+.driver-demo-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: calc(0.74rem * var(--text-scale, 1));
+  font-weight: 800;
+  position: relative;
+  z-index: 600;
+  animation: fc-menu-in var(--menu-dur) var(--menu-ease) backwards;
+}
+
+.driver-demo-bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.driver-demo-bar .demo-exit-chip {
+  padding: 3px 10px;
+}
+
+.toggle-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Passenger Searchable Route Picker inside Smartphone */
 .passenger-route-trigger {
   width: 100%;

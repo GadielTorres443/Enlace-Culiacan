@@ -22,13 +22,15 @@ import {
 import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { speakText } from './utils/accessibility';
 import { api, getDriverAuth, setDriverAuth } from './utils/api';
+import { realDriverToBus } from './utils/driverBus';
+import { withThemeFade } from './utils/themeFade';
 import {
   prefetchCuliacanMapInBackground,
   prefetchUserZoneTiles,
 } from './utils/offlineMapCache';
 
 // Cada app se descarga por separado: /pasajero no carga el código del chofer ni al revés
-const DriverApp = lazy(() => import('./components/DriverApp'));
+const DriverStation = lazy(() => import('./components/DriverStation'));
 const PassengerApp = lazy(() => import('./components/PassengerApp'));
 // Code-split Admin Dashboard for faster initial mobile load
 const GovDashboard = lazy(() => import('./components/GovDashboard'));
@@ -38,6 +40,8 @@ const PASSENGER_DARK_KEY = 'enlace_culiacan_passenger_dark';
 // El admin (/admin) y las apps (/) son páginas distintas: el Modo DEMO se comparte por localStorage
 const DEMO_MODE_KEY = 'enlace_culiacan_demo_mode';
 const DEMO_OPTIMIZED_KEY = 'enlace_culiacan_demo_optimized';
+// Modo DEMO propio de la app del Chofer (independiente del Modo DEMO del panel)
+const DRIVER_DEMO_KEY = 'enlace_culiacan_driver_demo';
 
 function loadBoolPref(key) {
   try {
@@ -98,47 +102,6 @@ function mergeDriver(prevDriver, nextDriver) {
   };
 }
 
-function realDriverToBus(driver) {
-  const route = ROUTES.find((r) => r.id === driver.routeId) || ROUTES[0];
-  const fallbackCoords = route.stops?.[0]?.coords || route.waypoints[0];
-  const coords =
-    typeof driver.lat === 'number' && typeof driver.lng === 'number'
-      ? [driver.lat, driver.lng]
-      : fallbackCoords;
-
-  return {
-    id: `bus-db-${driver.id}`,
-    driverDbId: driver.id,
-    isReal: true,
-    isSimulated: false,
-    unitCode: driver.unitCode,
-    plate: driver.plate,
-    licenseNumber: driver.licenseNumber,
-    concessionaire: driver.concessionaire,
-    routeId: route.id,
-    routeCode: route.code,
-    routeName: route.name,
-    routeColor: route.color,
-    driverName: driver.fullName || driver.firstName || '',
-    coords,
-    speedKmh: driver.speedKmh ?? null,
-    heading: driver.heading ?? null,
-    direction: driver.direction || 'Ida',
-    signalStatus: driver.signalStatus || 'ok',
-    offRoute: Boolean(driver.offRoute),
-    emergencyActive: Boolean(driver.emergencyActive),
-    emergencyNote: driver.emergencyNote || null,
-    lastGpsAt: driver.lastGpsAt,
-    accessible: Boolean(driver.accessible),
-    status: 'normal',
-    rampRequested: Boolean(driver.rampRequested),
-    rampStopName: driver.rampStopName || null,
-    rampCoords: driver.rampCoords || null,
-    shiftStartedMs: driver.shiftStartedMs || null,
-    rampsAssisted: Number(driver.rampsAssisted || 0),
-  };
-}
-
 export default function App() {
   const device = useDeviceLayout();
 
@@ -175,6 +138,13 @@ export default function App() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  const [driverDemo, setDriverDemo] = useState(() => loadBoolPref(DRIVER_DEMO_KEY));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DRIVER_DEMO_KEY, String(driverDemo));
+    } catch {}
+  }, [driverDemo]);
 
   // Navigation & Map filters ('all' = Seleccionar ruta -> muestra las 47 rutas sin unidades bus)
   const [selectedRouteId, setSelectedRouteId] = useState('all');
@@ -1421,7 +1391,10 @@ export default function App() {
                     <Bus size={14} /> App del Chofer
                   </div>
                 )}
-                <DriverApp
+                <DriverStation
+                  demo={driverDemo}
+                  onToggleDemo={() => withThemeFade(() => setDriverDemo((v) => !v))}
+                  demoLocked={!driverDemo && isDriverActiveOnDevice}
                   buses={buses}
                   officialStops={officialStops}
                   routesVersion={routesVersion}

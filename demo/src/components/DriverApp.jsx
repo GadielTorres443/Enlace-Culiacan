@@ -26,6 +26,7 @@ import {
   Clock,
   Gauge,
   MapPin,
+  FlaskConical,
 } from 'lucide-react';
 import CityMap from './CityMap';
 import DraggableSheet from './DraggableSheet';
@@ -127,6 +128,9 @@ export default function DriverApp({
   onConfirmRamp,
   voiceEnabled,
   settings,
+  demo = false,
+  onToggleDemo,
+  demoLocked = false,
 }) {
   const [lastFeedback, setLastFeedback] = useState(null);
   const [mapStyle, setMapStyle] = useState('urban');
@@ -351,6 +355,11 @@ export default function DriverApp({
       lastSentGpsRef.current = { lat: null, lng: null, ts: 0 };
       return undefined;
     }
+    // En DEMO la posición es simulada: no se lee el GPS del teléfono
+    if (demo) {
+      setGpsSourceLabel('GPS simulado');
+      return undefined;
+    }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGpsSourceLabel('Manual');
       return undefined;
@@ -571,7 +580,7 @@ export default function DriverApp({
     setTogglingShift(true);
     try {
       let initialCoords = null;
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      if (!demo && typeof navigator !== 'undefined' && navigator.geolocation) {
         initialCoords = await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
             (pos) => {
@@ -650,6 +659,10 @@ export default function DriverApp({
 
   const handleRecenterRealGps = () => {
     if (!myDriver?.id) return;
+    if (demo) {
+      showFeedback('GPS simulado en modo DEMO');
+      return;
+    }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       showFeedback('Toque el mapa para mover la unidad');
       return;
@@ -819,7 +832,30 @@ export default function DriverApp({
       darkMode={nightMode}
       onToggleDarkMode={() => setNightMode((v) => !v)}
       className={className}
-    />
+    >
+      <div className="gov-submenu-heading" style={{ padding: '4px 0 0' }}>Presentación</div>
+      <div className="gov-demo-toggle-row">
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink)' }}>
+            <FlaskConical size={15} color="var(--accent-text, var(--terra-800))" /> Modo DEMO
+          </strong>
+          <small style={{ display: 'block', fontSize: 'calc(0.68rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.3 }}>
+            {demoLocked ? 'Finalice su jornada para usarlo' : 'Pruebe la app sin enviar datos'}
+          </small>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={demo}
+          aria-label="Activar o desactivar Modo DEMO del chofer"
+          className={`toggle-switch ${demo ? 'on' : ''}`}
+          disabled={demoLocked}
+          onClick={onToggleDemo}
+        >
+          <span className="toggle-thumb" />
+        </button>
+      </div>
+    </SettingsPanel>
   );
 
   return (
@@ -840,6 +876,17 @@ export default function DriverApp({
           <BatteryCharging size={13} />
         </span>
       </div>
+
+      {demo && (
+        <div className="driver-demo-bar" role="status">
+          <span>
+            <FlaskConical size={13} /> Modo DEMO · nada se envía
+          </span>
+          <button type="button" className="demo-exit-chip" onClick={onToggleDemo}>
+            Salir
+          </button>
+        </div>
+      )}
 
       {/* ================================================================
           STATE 1: REGISTRATION, ACCOUNT RECOVERY ("YA ESTOY REGISTRADO") OR EDIT
@@ -1341,7 +1388,9 @@ export default function DriverApp({
                 </div>
               )}
               <div style={{ fontSize: 'calc(0.73rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center' }}>
-                Su ubicación GPS se transmitirá únicamente mientras la ruta permanezca activa.
+                {demo
+                  ? 'Modo DEMO: la ubicación es simulada y no se transmite.'
+                  : 'Su ubicación GPS se transmitirá únicamente mientras la ruta permanezca activa.'}
               </div>
             </div>
           </div>
