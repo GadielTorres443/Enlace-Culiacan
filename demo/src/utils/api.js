@@ -1,3 +1,6 @@
+// Vacío = mismo origen (web). Las apps empaquetadas definen VITE_API_BASE con la URL del servidor.
+const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+
 const GOV_TOKEN_KEY = 'enlace_culiacan_gov_token';
 const DRIVER_AUTH_KEY = 'enlace_culiacan_driver_auth';
 const TRIP_CACHE_KEY = 'enlace_culiacan_trip_cache_v1';
@@ -93,7 +96,7 @@ async function apiRequest(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
     ...options,
     headers,
   });
@@ -152,7 +155,7 @@ export const api = {
     if (cfg.driverId) params.set('driverId', String(cfg.driverId));
 
     const qs = params.toString();
-    const es = new EventSource(qs ? `/api/events?${qs}` : '/api/events');
+    const es = new EventSource(`${API_BASE}/api/events${qs ? `?${qs}` : ''}`);
 
     es.addEventListener('state', (evt) => {
       try {
@@ -212,7 +215,7 @@ export const api = {
   },
   downloadExport: async (filename) => {
     const token = getGovToken();
-    const res = await fetch(`/api/export/${encodeURIComponent(filename)}`, {
+    const res = await fetch(`${API_BASE}/api/export/${encodeURIComponent(filename)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
