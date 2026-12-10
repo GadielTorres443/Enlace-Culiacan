@@ -1,0 +1,21 @@
+{
+  "id": "/pasajero",
+  "name": "Enlace Culiacán Pasajero",
+  "short_name": "Enlace Pasajero",
+  "description": "Plataforma oficial de transporte público en tiempo real y accesibilidad para Culiacán, Sinaloa.",
+  "start_url": "/pasajero",
+  "scope": "/pasajero",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f2ed",
+  "theme_color": "#63161c",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

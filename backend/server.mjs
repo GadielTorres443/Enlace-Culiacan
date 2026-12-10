@@ -96,7 +96,9 @@ function serveStaticDist(req, res, pathname) {
   if (!stat || stat.isDirectory()) {
     // Only fall back to SPA index.html for navigation routes (not missing static files with extensions)
     if (path.extname(relPath)) return false;
-    targetPath = path.join(DIST_DIR, 'index.html');
+    // Pasajero y Chofer tienen su propia página; el resto usa index.html
+    const entry = /^(pasajero|chofer)(\/|$)/.exec(relPath)?.[1];
+    targetPath = path.join(DIST_DIR, entry ? `${entry}.html` : 'index.html');
     if (!fs.existsSync(targetPath)) return false;
     stat = fs.statSync(targetPath);
   }

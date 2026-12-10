@@ -39,6 +39,17 @@ describe('API general', () => {
     }
   });
 
+  test('cada app tiene su propia página y manifiesto', async () => {
+    for (const app of ['pasajero', 'chofer']) {
+      const page = await s.api(`/${app}`);
+      assert.equal(page.status, 200);
+      assert.ok(page.text.includes(`/manifest-${app}.webmanifest`), app);
+      const manifest = await s.api(`/manifest-${app}.webmanifest`);
+      assert.equal(manifest.data.start_url, `/${app}`);
+    }
+    for (const p of ['/', '/admin']) assert.ok((await s.api(p)).text.includes('/manifest.webmanifest'), p);
+  });
+
   test('login: acepta la correcta, rechaza la incorrecta', async () => {
     assert.ok(admin);
     const bad = await s.api('/api/auth/login', { method: 'POST', body: { username: GOV_USER, password: 'x' } });

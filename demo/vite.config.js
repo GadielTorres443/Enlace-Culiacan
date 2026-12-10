@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
+      // Pasajero y Chofer tienen entrada propia; "/" es la vista de presentación y "/admin" el panel
+      input: { main: 'index.html', pasajero: 'pasajero.html', chofer: 'chofer.html' },
       output: {
         manualChunks(id) {
           if (id.includes('officialRoutes.json')) return 'culiacan-routes-data';

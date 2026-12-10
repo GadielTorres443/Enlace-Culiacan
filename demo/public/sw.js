@@ -1,4 +1,4 @@
-const CACHE_NAME = 'enlace-culiacan-v7';
+const CACHE_NAME = 'enlace-culiacan-v8';
 const TILE_CACHE = 'enlace-culiacan-tiles-v3';
 const FONT_CACHE = 'enlace-culiacan-fonts-v1';
 const MAX_CACHED_TILES = 450;

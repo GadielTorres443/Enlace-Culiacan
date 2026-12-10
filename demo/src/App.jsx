@@ -6,8 +6,7 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import DriverApp from './components/DriverApp';
-import PassengerApp from './components/PassengerApp';
+
 import { CULIACAN_THEMES } from './data/culiacanThemes';
 import { buildCustomTheme, customThemeCss } from './utils/customTheme';
 import { useAppPrefs, appScope } from './hooks/useAppPrefs';
@@ -28,6 +27,9 @@ import {
   prefetchUserZoneTiles,
 } from './utils/offlineMapCache';
 
+// Cada app se descarga por separado: /pasajero no carga el código del chofer ni al revés
+const DriverApp = lazy(() => import('./components/DriverApp'));
+const PassengerApp = lazy(() => import('./components/PassengerApp'));
 // Code-split Admin Dashboard for faster initial mobile load
 const GovDashboard = lazy(() => import('./components/GovDashboard'));
 
@@ -142,7 +144,15 @@ export default function App() {
 
   // 2 clear worlds según la dirección: '/' = apps (Pasajero y Chofer), '/admin' = Panel web
   const world = /^\/admin(\/|$)/.test(window.location.pathname) ? 'gov' : 'apps';
-  const [mobilePhoneTab, setMobilePhoneTab] = useState('passenger');
+  // '/pasajero' y '/chofer' muestran una sola app, sin selector; '/' muestra las dos para presentar
+  const soloApp = /^\/pasajero(\/|$)/.test(window.location.pathname)
+    ? 'passenger'
+    : /^\/chofer(\/|$)/.test(window.location.pathname)
+    ? 'driver'
+    : null;
+  const [mobilePhoneTab, setMobilePhoneTab] = useState(soloApp || 'passenger');
+  const showPassenger = soloApp ? soloApp === 'passenger' : !device.isMobile || mobilePhoneTab === 'passenger';
+  const showDriver = soloApp ? soloApp === 'driver' : !device.isMobile || mobilePhoneTab === 'driver';
 
   // Temporary Presentation Demo Mode (OFF by default -> 100% REAL units only!)
   const [demoMode, setDemoMode] = useState(() => loadBoolPref(DEMO_MODE_KEY));
@@ -221,12 +231,34 @@ export default function App() {
   const [activeBusId, setActiveBusId] = useState(null);
   const [rampConfirmedMsg, setRampConfirmedMsg] = useState('');
   const rampConfirmTimerRef = useRef(null);
+  const myRampRequestRef = useRef(null); // { driverId, assisted } de la rampa que pidió este pasajero
 
   useEffect(() => {
     return () => {
       if (rampConfirmTimerRef.current) clearTimeout(rampConfirmTimerRef.current);
     };
   }, []);
+
+  const showRampConfirmed = useCallback((unitCode) => {
+    setRampConfirmedMsg(`Operador (${unitCode}) confirmó asistencia de rampa`);
+    if (rampConfirmTimerRef.current) clearTimeout(rampConfirmTimerRef.current);
+    rampConfirmTimerRef.current = setTimeout(() => {
+      setRampConfirmedMsg('');
+      rampConfirmTimerRef.current = null;
+    }, 6000);
+  }, []);
+
+  useEffect(() => {
+    const mine = myRampRequestRef.current;
+    if (!mine) return;
+    const driver = registeredDrivers.find((d) => d.id === mine.driverId);
+    if (!driver || driver.status !== 'active') {
+      myRampRequestRef.current = null;
+    } else if (!driver.rampRequested && Number(driver.rampsAssisted || 0) > mine.assisted) {
+      myRampRequestRef.current = null;
+      showRampConfirmed(driver.unitCode);
+    }
+  }, [registeredDrivers, showRampConfirmed]);
 
   // Temporary Demo Mode state
   const [demoBuses, setDemoBuses] = useState([]);
@@ -236,7 +268,7 @@ export default function App() {
   const pagePrefs =
     world === 'gov'
       ? adminPrefs
-      : device.isMobile && mobilePhoneTab === 'driver'
+      : soloApp === 'driver' || (device.isMobile && mobilePhoneTab === 'driver')
       ? driverPrefs
       : passengerPrefs;
   const activeThemeObj =
@@ -1090,6 +1122,10 @@ export default function App() {
       );
       try {
         const res = await api.updateDriverRamp(bus.driverDbId, true, stopName, passengerLocation);
+        myRampRequestRef.current = {
+          driverId: bus.driverDbId,
+          assisted: Number(prevDriverSnap?.rampsAssisted || 0),
+        };
         if (res?.driver) {
           setRegisteredDrivers((prev) =>
             prev.map((d) => (d.id === bus.driverDbId ? mergeDriver(d, res.driver) : d))
@@ -1158,12 +1194,7 @@ export default function App() {
       );
     }
 
-    setRampConfirmedMsg(`Operador (${bus.unitCode}) confirmó asistencia de rampa`);
-    if (rampConfirmTimerRef.current) clearTimeout(rampConfirmTimerRef.current);
-    rampConfirmTimerRef.current = setTimeout(() => {
-      setRampConfirmedMsg('');
-      rampConfirmTimerRef.current = null;
-    }, 6000);
+    showRampConfirmed(bus.unitCode);
 
     pushAlert(
       {
@@ -1327,7 +1358,7 @@ export default function App() {
       {/* WORLD 1: TWO REALISTIC SMARTPHONES */}
       {world === 'apps' && (
         <main className="studio-stage" aria-label="Apps en vivo de Pasajero y Chofer">
-          {device.isMobile && (
+          {device.isMobile && !soloApp && (
             <div className="studio-topbar">
               <div className="drawer-tabs" style={{ width: '100%' }}>
                 <button
@@ -1349,7 +1380,8 @@ export default function App() {
           )}
 
           <div className="phones-grid">
-            {(!device.isMobile || mobilePhoneTab === 'passenger') && (
+            <Suspense fallback={<div className="gov-loading-stage" role="status">Cargando...</div>}>
+            {showPassenger && (
               <div className="phone-column">
                 {!device.isMobile && (
                   <div className="phone-role-label">
@@ -1382,7 +1414,7 @@ export default function App() {
               </div>
             )}
 
-            {(!device.isMobile || mobilePhoneTab === 'driver') && (
+            {showDriver && (
               <div className="phone-column">
                 {!device.isMobile && (
                   <div className="phone-role-label">
@@ -1413,6 +1445,7 @@ export default function App() {
                 />
               </div>
             )}
+            </Suspense>
           </div>
         </main>
       )}
