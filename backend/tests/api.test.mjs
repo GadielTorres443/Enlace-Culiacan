@@ -146,6 +146,28 @@ describe('API general', () => {
     assert.deepEqual(all.data.drivers.find((d) => d.id === a.driver.id).rampCoords, PICKUP);
   });
 
+  test('las coordenadas del pasajero no se publican dentro de nombres ni alertas', async () => {
+    const a = await register();
+    await s.api(`/api/drivers/${a.driver.id}/status`, { method: 'PATCH', driverToken: a.driverToken, body: { status: 'active' } });
+    const label = 'Mi ubicación GPS (24.1111, -107.2222)';
+    await s.api(`/api/drivers/${a.driver.id}/ramp`, { method: 'PATCH', body: { requested: true, stopName: label, coords: PICKUP } });
+    await s.api('/api/alerts', { method: 'POST', body: { title: `Solicitud de rampa en ${label}`, detail: label } });
+    await s.api('/api/hotspots/report', { method: 'POST', body: { routeId: ROUTE_ID, stopName: label, coords: PICKUP } });
+    const { text } = await s.api('/api/state');
+    assert.equal(text.includes('24.1111'), false);
+    assert.equal(text.includes('Mi ubicación GPS'), false);
+  });
+
+  test('puntos de espera lejanos con nombre genérico no se mezclan', async () => {
+    const report = (coords) =>
+      s.api('/api/hotspots/report', { method: 'POST', body: { routeId: 'r002-ruiz-cortinez', stopName: 'Punto del pasajero', coords } });
+    const a = await report([24.74, -107.41]);
+    const b = await report([24.78, -107.37]);
+    const c = await report([24.7401, -107.41]);
+    assert.notEqual(a.data.hotspot.id, b.data.hotspot.id);
+    assert.equal(c.data.hotspot.id, a.data.hotspot.id);
+  });
+
   test('rampa: solo el chofer o el admin pueden cerrarla', async () => {
     const a = await register();
     const url = `/api/drivers/${a.driver.id}/ramp`;

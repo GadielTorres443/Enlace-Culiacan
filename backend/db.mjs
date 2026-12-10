@@ -154,6 +154,24 @@ for (const [col, sql] of migrations) {
   }
 }
 
+// Privacidad: el nombre de un punto no debe llevar las coordenadas de quien lo envió
+export const SHARED_POINT_LABEL = 'Punto del pasajero';
+export function stripCoords(text) {
+  return String(text)
+    .replace(/Mi ubicación GPS\s*\([^)]*\)/gi, SHARED_POINT_LABEL)
+    .replace(/\s*\(\s*-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}\s*\)/g, '');
+}
+for (const [table, column] of [
+  ['alerts', 'title'],
+  ['alerts', 'detail'],
+  ['strategic_stops', 'name'],
+  ['drivers', 'ramp_stop_name'],
+]) {
+  const rows = db.prepare(`SELECT id, ${column} AS value FROM ${table} WHERE ${column} LIKE '%Mi ubicación GPS%'`).all();
+  const upd = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`);
+  for (const row of rows) upd.run(stripCoords(row.value), row.id);
+}
+
 // Backfill last_gps_ms for any active driver migrated from older schema
 db.prepare("UPDATE drivers SET last_gps_ms = ? WHERE status = 'active' AND last_gps_ms IS NULL").run(
   Date.now()

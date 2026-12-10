@@ -14,6 +14,8 @@ import {
   formatAlertRow,
   formatRouteOverrideRow,
   splitLegacyFullName,
+  stripCoords,
+  SHARED_POINT_LABEL,
 } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -480,8 +482,27 @@ function getAllowedOrigin(req) {
   return process.env.CORS_ORIGIN || null;
 }
 
+// Política de contenido: solo código propio; mapas y tipografías desde sus dominios conocidos
+const MAP_HOSTS = 'https://server.arcgisonline.com https://tile.openstreetmap.org';
+const FONT_HOSTS = 'https://fonts.googleapis.com https://fonts.gstatic.com';
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  `img-src 'self' data: blob: ${MAP_HOSTS}`,
+  `connect-src 'self' ${MAP_HOSTS} ${FONT_HOSTS}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 // Cabeceras de seguridad básicas para todas las respuestas
 const SECURITY_HEADERS = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -2005,7 +2026,7 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }
-      const stopName = body.stopName ? String(body.stopName).trim() : null;
+      const stopName = body.stopName ? stripCoords(String(body.stopName).trim()).slice(0, 120) : null;
       const coords = Array.isArray(body.coords) ? body.coords : null;
       const rawLat = coords ? Number(coords[0]) : NaN;
       const rawLng = coords ? Number(coords[1]) : NaN;
@@ -2285,9 +2306,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const body = await readBody(req);
-      const stopName = String(body.stopName || 'Punto ciudadano')
+      const stopName = stripCoords(String(body.stopName || SHARED_POINT_LABEL))
         .replace(/^★\s*Parada Oficial:\s*/i, '')
-        .trim();
+        .trim()
+        .slice(0, 120);
       const routeId = String(body.routeId || '').trim();
       if (!routeId) {
         return sendJson(req, res, 400, { error: 'Debe indicar una ruta válida.' });
@@ -2307,7 +2329,8 @@ const server = http.createServer(async (req, res) => {
         .all(routeId);
       const existing = sameRouteProposals.find(
         (row) =>
-          row.name === stopName ||
+          // El nombre genérico no identifica un lugar: esos puntos solo se agrupan por cercanía
+          (stopName !== SHARED_POINT_LABEL && row.name === stopName) ||
           getDistanceKm([Number(row.lat), Number(row.lng)], [lat, lng]) <= 0.08
       );
 
@@ -2486,8 +2509,8 @@ const server = http.createServer(async (req, res) => {
       const rawType = String(body.type || 'warning');
       const type = /^[a-z]{1,20}$/.test(rawType) ? rawType : 'warning';
       const badge = clean(body.badge, 'Aviso', 24);
-      const title = clean(body.title, 'Aviso de operación', 140);
-      const detail = clean(body.detail, '', 300);
+      const title = stripCoords(clean(body.title, 'Aviso de operación', 140));
+      const detail = stripCoords(clean(body.detail, '', 300));
       const alert = insertAlert(type, badge, title, detail);
       broadcastPatch({ alert });
       return sendJson(req, res, 201, { alert });

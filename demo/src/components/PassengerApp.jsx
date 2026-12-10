@@ -46,6 +46,8 @@ import { api } from '../utils/api';
 import { CULIACAN_THEMES, DEFAULT_THEME_ID } from '../data/culiacanThemes';
 
 const PASSENGER_RADIUS_KM = 2;
+// Nombre con el que se comparte un punto del pasajero (nunca incluye coordenadas)
+const SHARED_POINT_LABEL = 'Punto del pasajero';
 const SHEET_MID_HEIGHT = 292;
 const FAVORITES_KEY = 'enlace_culiacan_favorite_routes';
 const RECENT_DESTS_KEY = 'enlace_culiacan_recent_dests';
@@ -576,7 +578,8 @@ export default function PassengerApp({
       return;
     }
     try {
-      await onRequestRamp(rampTargetBus.id, activeLocationLabel);
+      // Solo se envía una etiqueta: las coordenadas viajan aparte y únicamente las ve el chofer
+      await onRequestRamp(rampTargetBus.id, SHARED_POINT_LABEL);
       if (voiceEnabled) {
         speakText(`Solicitud de rampa enviada a la unidad ${rampTargetBus.unitCode}.`);
       }
@@ -601,7 +604,7 @@ export default function PassengerApp({
         activeRoute?.id || nearbyRoutesData.items[0]?.route?.id || 'all';
       await onReportWaiting({
         routeId: targetRouteId,
-        stopName: activeLocationLabel,
+        stopName: SHARED_POINT_LABEL,
         coords: passengerLocation,
       });
       setWaitingSent(true);
