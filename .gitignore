@@ -1,0 +1,9 @@
+node_modules/
+demo/dist/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/*.movido
+_respaldo*/
+*.log
+.env

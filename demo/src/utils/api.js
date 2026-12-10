@@ -1,0 +1,340 @@
+const GOV_TOKEN_KEY = 'enlace_culiacan_gov_token';
+const DRIVER_AUTH_KEY = 'enlace_culiacan_driver_auth';
+const TRIP_CACHE_KEY = 'enlace_culiacan_trip_cache_v1';
+
+function readTripSessionCache() {
+  try {
+    const raw = window.sessionStorage.getItem(TRIP_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeTripSessionCache(key, value) {
+  try {
+    const store = readTripSessionCache();
+    const keys = Object.keys(store);
+    if (keys.length >= 35) {
+      delete store[keys[0]];
+    }
+    store[key] = value;
+    window.sessionStorage.setItem(TRIP_CACHE_KEY, JSON.stringify(store));
+  } catch {}
+}
+
+function makeTripCacheSignature(walks = [], points = []) {
+  const wSig = walks
+    .map((w) =>
+      `${w.key}:${Number(w.from?.[0] || 0).toFixed(4)},${Number(w.from?.[1] || 0).toFixed(4)}->${Number(
+        w.to?.[0] || 0
+      ).toFixed(4)},${Number(w.to?.[1] || 0).toFixed(4)}`
+    )
+    .join('|');
+  const pSig = points
+    .map((p) => `${p.key}:${Number(p.coords?.[0] || 0).toFixed(4)},${Number(p.coords?.[1] || 0).toFixed(4)}`)
+    .join('|');
+  return `${wSig}::${pSig}`;
+}
+
+export function getGovToken() {
+  try {
+    return window.sessionStorage.getItem(GOV_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setGovToken(token) {
+  try {
+    if (token) {
+      window.sessionStorage.setItem(GOV_TOKEN_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(GOV_TOKEN_KEY);
+    }
+  } catch {}
+}
+
+// Operator device token ({ id, token }), issued by the server on register/recover
+export function getDriverAuth() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(DRIVER_AUTH_KEY) || 'null');
+    return parsed && typeof parsed.id === 'number' && parsed.token ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setDriverAuth(id, token) {
+  try {
+    if (id && token) {
+      window.localStorage.setItem(DRIVER_AUTH_KEY, JSON.stringify({ id, token }));
+    } else {
+      window.localStorage.removeItem(DRIVER_AUTH_KEY);
+    }
+  } catch {}
+}
+
+function driverHeaders(driverId) {
+  const auth = getDriverAuth();
+  return auth && auth.id === Number(driverId) ? { 'X-Driver-Token': auth.token } : {};
+}
+
+function storeDriverToken(data) {
+  if (data?.driver?.id && data.driverToken) setDriverAuth(data.driver.id, data.driverToken);
+  return data;
+}
+
+async function apiRequest(path, options = {}) {
+  const token = getGovToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
+  const res = await fetch(path, {
+    ...options,
+    headers,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Error HTTP ${res.status}`);
+    err.status = res.status;
+    err.code = data.code || null;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  getState: () => apiRequest('/api/state'),
+  getHealth: () => apiRequest('/api/health'),
+  geocodePlaces: (query, signal) =>
+    apiRequest(`/api/geocode?q=${encodeURIComponent(query)}`, { signal }),
+  getTripDetails: async (walks, points, signal) => {
+    const sig = makeTripCacheSignature(walks, points);
+    const cached = readTripSessionCache()[sig];
+    if (cached) return cached;
+    const data = await apiRequest('/api/trip-details', {
+      method: 'POST',
+      body: JSON.stringify({ walks, points }),
+      signal,
+    });
+    if (data && Array.isArray(data.walks)) {
+      // Only cache in sessionStorage when longer walks resolved on real streets (do not cache OSRM timeouts)
+      const hasDegradedWalk = data.walks.some(
+        (w) => !w.isRealStreet && Number(w.distanceMeters || 0) >= 45
+      );
+      if (!hasDegradedWalk) {
+        writeTripSessionCache(sig, data);
+      }
+    }
+    return data;
+  },
+
+  // Real-time Server-Sent Events subscription with delta ('loc' & 'patch') + route-filtering support
+  subscribeEvents: (configOrOnState, legacyOnStatusChange) => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+      return () => {};
+    }
+    const cfg =
+      typeof configOrOnState === 'function'
+        ? { onState: configOrOnState, onStatusChange: legacyOnStatusChange }
+        : configOrOnState || {};
+
+    const params = new URLSearchParams();
+    if (cfg.cid) params.set('cid', cfg.cid);
+    if (cfg.scope) params.set('scope', cfg.scope);
+    if (Array.isArray(cfg.routes) && cfg.routes.length > 0) {
+      params.set('routes', cfg.routes.join(','));
+    }
+    if (cfg.driverId) params.set('driverId', String(cfg.driverId));
+
+    const qs = params.toString();
+    const es = new EventSource(qs ? `/api/events?${qs}` : '/api/events');
+
+    es.addEventListener('state', (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data);
+        if (cfg.onStatusChange) cfg.onStatusChange(true);
+        if (cfg.onState) cfg.onState(parsed);
+      } catch {}
+    });
+
+    es.addEventListener('loc', (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data);
+        if (cfg.onLoc) cfg.onLoc(parsed);
+      } catch {}
+    });
+
+    es.addEventListener('patch', (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data);
+        if (cfg.onPatch) cfg.onPatch(parsed);
+      } catch {}
+    });
+
+    es.onopen = () => {
+      if (cfg.onStatusChange) cfg.onStatusChange(true);
+    };
+    es.onerror = () => {
+      if (cfg.onStatusChange) cfg.onStatusChange(false);
+    };
+    return () => {
+      es.close();
+    };
+  },
+
+  updateEventsSubscription: (cid, { scope = 'filtered', routes = [], driverId = null } = {}) =>
+    apiRequest('/api/events/sub', {
+      method: 'PATCH',
+      body: JSON.stringify({ cid, scope, routes, driverId }),
+    }),
+
+  // Institutional Gov Authentication
+  loginGov: async (username, password) => {
+    const data = await apiRequest('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    if (data.token) setGovToken(data.token);
+    return data;
+  },
+  getGovSession: () => apiRequest('/api/auth/me'),
+  logoutGov: async () => {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setGovToken('');
+    }
+  },
+  downloadExport: async (filename) => {
+    const token = getGovToken();
+    const res = await fetch(`/api/export/${encodeURIComponent(filename)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const err = new Error(data.error || `Error HTTP ${res.status}`);
+      err.status = res.status;
+      err.code = data.code || null;
+      throw err;
+    }
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  },
+
+  // Drivers & Telemetry
+  registerDriver: (payload) =>
+    apiRequest('/api/drivers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).then(storeDriverToken),
+  recoverDriver: (identifier, phoneLast4 = '') =>
+    apiRequest('/api/drivers/recover', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, phoneLast4 }),
+    }).then(storeDriverToken),
+  getDriverProfile: (id) =>
+    apiRequest(`/api/drivers/${id}/profile`, { headers: driverHeaders(id) }),
+  getDriversFull: () => apiRequest('/api/drivers'),
+  updateDriverProfile: (id, payload) =>
+    apiRequest(`/api/drivers/${id}`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify(payload),
+    }),
+  deleteDriver: (id) =>
+    apiRequest(`/api/drivers/${id}`, {
+      method: 'DELETE',
+    }),
+  toggleDriverStatus: (id, status, extra = null) =>
+    apiRequest(`/api/drivers/${id}/status`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify(extra ? { status, ...extra } : { status }),
+    }),
+  updateDriverLocation: (id, lat, lng, meta = null, compact = true) =>
+    apiRequest(`/api/drivers/${id}/location${compact ? '?compact=1' : ''}`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify(meta ? { lat, lng, ...meta } : { lat, lng }),
+    }),
+  heartbeatDriver: (id) =>
+    apiRequest(`/api/drivers/${id}/heartbeat`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+    }),
+  updateDriverRamp: (id, requested, stopName = null, coords = null) =>
+    apiRequest(`/api/drivers/${id}/ramp`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify({ requested, stopName, coords }),
+    }),
+  toggleDriverEmergency: (id, active, note = null) =>
+    apiRequest(`/api/drivers/${id}/emergency`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify({ active, note }),
+    }),
+  getDriverHistory: (id) =>
+    apiRequest(`/api/drivers/${id}/history`, { headers: driverHeaders(id) }),
+
+  // Stops & Hotspots
+  reportWaiting: (payload) =>
+    apiRequest('/api/hotspots/report', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createOfficialStop: (payload) =>
+    apiRequest('/api/hotspots/official', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateOfficialStop: (id, payload) =>
+    apiRequest(`/api/hotspots/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  approveHotspot: (id) =>
+    apiRequest(`/api/hotspots/${encodeURIComponent(id)}/approve`, {
+      method: 'PATCH',
+    }),
+  rejectHotspot: (id) =>
+    apiRequest(`/api/hotspots/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Route Remapping (Street Snap + SQLite Overrides)
+  snapRouteSegment: (points, signal) =>
+    apiRequest('/api/routes/snap', {
+      method: 'POST',
+      body: JSON.stringify({ points }),
+      signal,
+    }),
+  saveRouteGeometry: (routeId, payload) =>
+    apiRequest(`/api/routes/${encodeURIComponent(routeId)}/geometry`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  resetRouteGeometry: (routeId) =>
+    apiRequest(`/api/routes/${encodeURIComponent(routeId)}/geometry`, {
+      method: 'DELETE',
+    }),
+
+  // Alerts
+  createAlert: (payload) =>
+    apiRequest('/api/alerts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
