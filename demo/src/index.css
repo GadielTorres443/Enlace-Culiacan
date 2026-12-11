@@ -4707,3 +4707,12 @@ body[data-app='admin'] .leaflet-control-zoom a {
     border-radius: 12px;
   }
 }
+
+/* Tirador del panel deslizable y sentido de recorrido: área de toque completa */
+.sheet-drag-zone {
+  min-height: 48px;
+  justify-content: center;
+}
+.smartphone .direction-pill {
+  min-width: 48px;
+}
