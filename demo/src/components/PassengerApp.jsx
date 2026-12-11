@@ -42,6 +42,8 @@ import {
   normalizeText,
 } from '../data/culiacanRoutes';
 import { speakText, playProximityChime } from '../utils/accessibility';
+import { requestNotificationPermission, showSystemNotification, notificationStatus } from '../utils/platform';
+import ArrivalSettings, { loadArrivalPrefs, saveArrivalPrefs } from './ArrivalSettings';
 import { api } from '../utils/api';
 import { CULIACAN_THEMES, DEFAULT_THEME_ID } from '../data/culiacanThemes';
 
@@ -133,7 +135,22 @@ export default function PassengerApp({
   const tripDetailsAbortRef = useRef(null);
 
   // Arrival-of-bus alert ("Avísame <= 3 min") + Alight-stop alert ("Avísame antes de bajar")
+  const [arrivalPrefs, setArrivalPrefs] = useState(loadArrivalPrefs);
+  const updateArrivalPrefs = (next) => {
+    setArrivalPrefs(next);
+    saveArrivalPrefs(next);
+  };
   const [proximityAlertOn, setProximityAlertOn] = useState(false);
+  // El permiso de notificaciones se pide al activar la campana, no al abrir la app
+  const toggleProximityAlert = async () => {
+    const next = !proximityAlertOn;
+    setProximityAlertOn(next);
+    if (next && !arrivalPrefs.system && notificationStatus() === 'default') {
+      if ((await requestNotificationPermission()) === 'granted') {
+        updateArrivalPrefs({ ...arrivalPrefs, system: true });
+      }
+    }
+  };
   const [proximityTriggeredMsg, setProximityTriggeredMsg] = useState('');
   const lastAlertBusKeyRef = useRef('');
 
@@ -405,20 +422,24 @@ export default function PassengerApp({
     if (!proximityAlertOn || !activeRoute || !hasRealGps) return;
     const candidate = nextBus || closestOutsideBus;
     if (!candidate || candidate.eta === null) return;
-    if (candidate.eta <= 3 || candidate.distKm <= 0.5) {
+    if (candidate.eta <= arrivalPrefs.minutes || candidate.distKm <= 0.5) {
       const key = `${activeRoute.id}:${candidate.id}`;
       if (lastAlertBusKeyRef.current !== key) {
         lastAlertBusKeyRef.current = key;
-        const msg = `¡${candidate.unitCode} está por llegar! (${candidate.eta} min · ${kmText(candidate.streetDistKm)})`;
-        setProximityTriggeredMsg(msg);
-        playProximityChime();
-        speakText(
-          `Atención: la unidad ${candidate.unitCode} de la ruta ${activeRoute.name} está por llegar en ${candidate.eta} ${minutesWord(candidate.eta)}.`,
-          true
-        );
+        const title = `Tu camión llega en ${candidate.eta} min`;
+        const detail = `${candidate.unitCode} · ${activeRoute.name} · a ${kmText(candidate.streetDistKm)}`;
+        setProximityTriggeredMsg(`${title} (${detail})`);
+        if (arrivalPrefs.system) showSystemNotification(title, detail, 'llegada');
+        if (arrivalPrefs.sound) {
+          playProximityChime();
+          speakText(
+            `Atención: la unidad ${candidate.unitCode} de la ruta ${activeRoute.name} está por llegar en ${candidate.eta} ${minutesWord(candidate.eta)}.`,
+            true
+          );
+        }
       }
     }
-  }, [proximityAlertOn, nextBus, closestOutsideBus, activeRoute, hasRealGps]);
+  }, [proximityAlertOn, nextBus, closestOutsideBus, activeRoute, hasRealGps, arrivalPrefs]);
 
   // Reset alight alert only when a brand-new trip is selected or cleared (NEVER on async street/name enrichment)
   useEffect(() => {
@@ -451,7 +472,8 @@ export default function PassengerApp({
             ? `¡Baja para transbordar a ${nextRouteName}! Estás a ${distM} m de ${leg.alightName}.`
             : `¡Prepárate para bajar! Estás a ${distM} m de ${leg.alightName}.`;
           setAlightTriggeredMsg(msg);
-          playProximityChime();
+          if (arrivalPrefs.system) showSystemNotification('Tu parada está cerca', msg, 'bajada');
+          if (arrivalPrefs.sound) playProximityChime();
           speakText(
             isTransferDrop
               ? `Atención: prepárate para bajar en ${leg.alightName}, a ${distM} metros, y transbordar a la ruta ${nextRouteName}.`
@@ -1003,7 +1025,9 @@ export default function PassengerApp({
             darkMode={darkMode}
             onToggleDarkMode={onToggleDarkMode}
             className="passenger-menu-btn"
-          />
+          >
+            <ArrivalSettings prefs={arrivalPrefs} onChange={updateArrivalPrefs} />
+          </SettingsPanel>
 
           {pickerPresence.mounted && (
             <div
@@ -1711,6 +1735,24 @@ export default function PassengerApp({
           {mapStyle === 'satellite' ? 'Calles' : 'Satélite'}
         </button>
 
+        {/* Aviso visible aunque el panel inferior esté recogido */}
+        {(proximityTriggeredMsg || alightTriggeredMsg) && (
+          <div className="arrival-toast" role="alert">
+            <BellRing size={18} aria-hidden="true" />
+            <span>{alightTriggeredMsg || proximityTriggeredMsg}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setProximityTriggeredMsg('');
+                setAlightTriggeredMsg('');
+              }}
+              aria-label="Cerrar aviso"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
         {/* Draggable Bottom Sheet */}
         <DraggableSheet
           collapsedHeight={104}
@@ -2007,10 +2049,10 @@ export default function PassengerApp({
               <button
                 type="button"
                 className={`proximity-bell-btn ${proximityAlertOn ? 'on' : ''}`}
-                onClick={() => setProximityAlertOn((v) => !v)}
+                onClick={toggleProximityAlert}
                 aria-pressed={proximityAlertOn}
-                aria-label="Activar aviso sonoro cuando la unidad esté a 3 minutos o menos"
-                title={proximityAlertOn ? 'Aviso de llegada activo (≤ 3 min)' : 'Avísame cuando falten ≤ 3 min'}
+                aria-label={`Avisarme cuando falten ${arrivalPrefs.minutes} minutos o menos`}
+                title={proximityAlertOn ? `Aviso de llegada activo (≤ ${arrivalPrefs.minutes} min)` : `Avísame cuando falten ≤ ${arrivalPrefs.minutes} min`}
               >
                 {proximityAlertOn ? <BellRing size={15} /> : <Bell size={15} />}
               </button>
