@@ -1327,7 +1327,10 @@ export default function App() {
 
       {/* WORLD 1: TWO REALISTIC SMARTPHONES */}
       {world === 'apps' && (
-        <main className="studio-stage" aria-label="Apps en vivo de Pasajero y Chofer">
+        <main
+          className={`studio-stage${soloApp && device.isMobile ? ' studio-solo' : ''}`}
+          aria-label="Apps en vivo de Pasajero y Chofer"
+        >
           {device.isMobile && !soloApp && (
             <div className="studio-topbar">
               <div className="drawer-tabs" style={{ width: '100%' }}>

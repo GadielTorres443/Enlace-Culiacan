@@ -4467,3 +4467,34 @@ body:not(.high-contrast).shell-dark .mobile-bottom-dock {
 .app-scope.high-contrast .btn-access {
   color: #000000;
 }
+
+/* /pasajero y /chofer en teléfono: la app ocupa toda la pantalla, sin marco */
+.layout-mobile .studio-stage.studio-solo {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.layout-mobile .studio-solo .phones-grid,
+.layout-mobile .studio-solo .phone-column {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
+.layout-mobile .studio-solo .smartphone {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
