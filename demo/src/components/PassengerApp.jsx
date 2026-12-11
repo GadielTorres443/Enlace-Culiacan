@@ -310,6 +310,15 @@ export default function PassengerApp({
     return { radiusMeters: 650, items: wider };
   }, [hasRealGps, passengerLocation, routesVersion]);
 
+  // Mapa inicial limpio: solo las rutas más cercanas se destacan (sin GPS, todas atenuadas)
+  const focusRouteIds = useMemo(() => {
+    if (!hasRealGps) return [];
+    const near = nearbyRoutesData.items.length
+      ? nearbyRoutesData.items
+      : findRoutesNearPoint(passengerLocation, 2);
+    return near.slice(0, 4).map((item) => item.route.id);
+  }, [hasRealGps, passengerLocation, nearbyRoutesData]);
+
   // Merge instant local matches + live Culiacán geocoder matches (deduplicated)
   const destinationMatches = useMemo(() => {
     const local = searchDestinations(destQuery, officialStops);
@@ -893,6 +902,7 @@ export default function PassengerApp({
           officialStops={officialStops}
           routesVersion={routesVersion}
           selectedRouteId={activeRouteKey}
+          focusRouteIds={focusRouteIds}
           passengerLocation={hasRealGps ? passengerLocation : null}
           recenterTick={locationRecenterTick}
           radiusKm={isAllRoutesMode || !hasRealGps ? 0 : PASSENGER_RADIUS_KM}

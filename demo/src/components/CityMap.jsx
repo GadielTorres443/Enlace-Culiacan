@@ -42,6 +42,7 @@ const TILE_LAYERS = {
 export default function CityMap({
   buses,
   selectedRouteId = 'all',
+  focusRouteIds = null, // con 'all': solo estas rutas se destacan y el resto se atenúa
   onSelectRoute,
   showHeatmap = false,
   hotspots = [],
@@ -185,16 +186,20 @@ export default function CityMap({
 
   // Draw official GTFS routes (re-runs when selectedRouteId, mini, active editor target, or live routeOverrides version changes)
   const editingRouteId = routeEditor?.routeId || null;
+  const focusKey = focusRouteIds ? focusRouteIds.join(',') : null;
   useEffect(() => {
     const layer = routeLayerRef.current;
     if (!layer || !mapRef.current) return;
     layer.clearLayers();
+    const focus = focusKey === null ? null : new Set(focusKey.split(',').filter(Boolean));
 
     const showingAll = selectedRouteId === 'all';
     const visibleRoutes = (showingAll
       ? ROUTES
       : ROUTES.filter((r) => r.id === selectedRouteId)
     ).filter((r) => r.id !== editingRouteId);
+    // Las rutas destacadas se dibujan al final para quedar encima
+    if (showingAll && focus) visibleRoutes.sort((a, b) => focus.has(a.id) - focus.has(b.id));
 
     visibleRoutes.forEach((route) => {
       const idaCoords = route.ida || route.waypoints;
@@ -252,10 +257,15 @@ export default function CityMap({
             .addTo(layer);
         });
       } else {
+        const isFocus = Boolean(focus && focus.has(route.id));
+        const dimmed = Boolean(focus) && !isFocus;
+        if (isFocus) {
+          L.polyline(idaCoords, { color: '#ffffff', weight: 8, opacity: 0.92, interactive: false }).addTo(layer);
+        }
         const line = L.polyline(idaCoords, {
           color: route.color,
-          weight: route.isRemapped ? 3.2 : 2.3,
-          opacity: route.isRemapped ? 0.9 : 0.65,
+          weight: isFocus ? 4.5 : dimmed ? 1.6 : route.isRemapped ? 3.2 : 2.3,
+          opacity: isFocus ? 1 : dimmed ? 0.22 : route.isRemapped ? 0.9 : 0.65,
         })
           .bindTooltip(
             `<strong>${safeName}</strong>${updatedTag}<br/>${safeZone} · Clic para enfocar`,
@@ -295,7 +305,7 @@ export default function CityMap({
       }
     }
     prevRouteIdRef.current = selectedRouteId;
-  }, [selectedRouteId, mini, routesVersion, editingRouteId]);
+  }, [selectedRouteId, mini, routesVersion, editingRouteId, focusKey]);
 
   // Draw Passenger Live Blue GPS Marker + Radius Ring
   useEffect(() => {
