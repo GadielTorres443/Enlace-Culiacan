@@ -7,3 +7,5 @@ backend/*.movido
 _respaldo*/
 *.log
 .env
+
+_auditoria_visual/
