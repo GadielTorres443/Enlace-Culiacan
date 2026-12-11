@@ -78,6 +78,7 @@ export default function PassengerApp({
   onRequestRamp,
   onReportWaiting,
   rampConfirmedMsg,
+  rampPending = false,
   voiceEnabled,
   darkMode = false,
   onToggleDarkMode,
@@ -94,6 +95,7 @@ export default function PassengerApp({
   const [onlyAccessible, setOnlyAccessible] = useState(false);
   const [waitingSent, setWaitingSent] = useState(false);
   const [waitingBusy, setWaitingBusy] = useState(false);
+  const [rampSending, setRampSending] = useState(false);
   const [waitingError, setWaitingError] = useState('');
   const waitingSentTimerRef = useRef(null);
   const waitingErrorTimerRef = useRef(null);
@@ -577,6 +579,10 @@ export default function PassengerApp({
     }, ms);
   };
 
+  // En las unidades simuladas no hay respuesta del servidor: basta su propia marca
+  const rampWaiting =
+    rampPending || Boolean(rampTargetBus && !rampTargetBus.isReal && rampTargetBus.rampRequested);
+
   const handleRampRequest = async () => {
     if (!rampTargetBus) return;
     if (!hasRealGps) {
@@ -586,6 +592,8 @@ export default function PassengerApp({
       if (onRequestLocation) onRequestLocation();
       return;
     }
+    if (rampSending) return;
+    setRampSending(true);
     try {
       // Solo se envía una etiqueta: las coordenadas viajan aparte y únicamente las ve el chofer
       await onRequestRamp(rampTargetBus.id, SHARED_POINT_LABEL);
@@ -594,6 +602,8 @@ export default function PassengerApp({
       }
     } catch (err) {
       showTempWaitingError(err.message || 'No fue posible enviar la solicitud de rampa.');
+    } finally {
+      setRampSending(false);
     }
   };
 
@@ -2368,11 +2378,16 @@ export default function PassengerApp({
               type="button"
               className="btn-access"
               onClick={handleRampRequest}
-              disabled={!rampTargetBus}
-              style={!rampTargetBus ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+              disabled={!rampTargetBus || rampSending || rampWaiting}
+              aria-live="polite"
+              style={!rampTargetBus && !rampWaiting ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
             >
-              <Accessibility size={18} />
-              {!rampTargetBus && allRouteBuses.length > 0
+              {rampWaiting ? <Clock size={18} /> : <Accessibility size={18} />}
+              {rampSending
+                ? 'Enviando solicitud…'
+                : rampWaiting
+                ? 'Enviada · esperando al chofer'
+                : !rampTargetBus && allRouteBuses.length > 0
                 ? 'Sin unidades con rampa en esta ruta'
                 : 'Solicitar rampa al chofer'}
             </button>

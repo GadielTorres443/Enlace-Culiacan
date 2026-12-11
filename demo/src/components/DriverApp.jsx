@@ -711,7 +711,11 @@ export default function DriverApp({
     try {
       await onToggleEmergency(myDriver.id, !isActive, 'Auxilio vial / Emergencia en ruta');
       showFeedback(
-        !isActive ? 'Alerta SOS enviada al Panel de Administración' : 'Alerta SOS finalizada',
+        !isActive
+          ? demo
+            ? 'SOS simulado · no se envió nada'
+            : 'Alerta SOS enviada al Panel de Administración'
+          : 'Alerta SOS finalizada',
         3200
       );
       if (voiceEnabled) {

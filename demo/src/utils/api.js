@@ -88,6 +88,30 @@ function storeDriverToken(data) {
   return data;
 }
 
+// Los fallos de red del navegador llegan en inglés ("Failed to fetch"): se traducen aquí
+async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (cause) {
+    if (cause?.name === 'AbortError') throw cause;
+    const err = new Error('Sin conexión con el servidor. Revise su internet e intente de nuevo.');
+    err.code = 'NETWORK';
+    throw err;
+  }
+}
+
+function httpError(res, data) {
+  const err = new Error(
+    data.error ||
+      (res.status >= 500
+        ? 'El servidor no está disponible. Intente de nuevo en un momento.'
+        : 'No fue posible completar la solicitud (error ' + res.status + ').')
+  );
+  err.status = res.status;
+  err.code = data.code || null;
+  return err;
+}
+
 async function apiRequest(path, options = {}) {
   const token = getGovToken();
   const headers = {
@@ -96,17 +120,12 @@ async function apiRequest(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(API_BASE + path, {
+  const res = await safeFetch(API_BASE + path, {
     ...options,
     headers,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || `Error HTTP ${res.status}`);
-    err.status = res.status;
-    err.code = data.code || null;
-    throw err;
-  }
+  if (!res.ok) throw httpError(res, data);
   return data;
 }
 
@@ -155,7 +174,11 @@ export const api = {
     if (cfg.driverId) params.set('driverId', String(cfg.driverId));
 
     const qs = params.toString();
-    const es = new EventSource(`${API_BASE}/api/events${qs ? `?${qs}` : ''}`);
+    let es = null;
+    let retryTimer = null;
+    let closed = false;
+    const open = () => {
+    es = new EventSource(`${API_BASE}/api/events${qs ? `?${qs}` : ''}`);
 
     es.addEventListener('state', (evt) => {
       try {
@@ -184,8 +207,17 @@ export const api = {
     };
     es.onerror = () => {
       if (cfg.onStatusChange) cfg.onStatusChange(false);
+      // Si el navegador dio el canal por cerrado ya no reintenta solo
+      if (!closed && es.readyState === 2) {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(open, 5000);
+      }
     };
+    };
+    open();
     return () => {
+      closed = true;
+      clearTimeout(retryTimer);
       es.close();
     };
   },
@@ -215,15 +247,12 @@ export const api = {
   },
   downloadExport: async (filename) => {
     const token = getGovToken();
-    const res = await fetch(`${API_BASE}/api/export/${encodeURIComponent(filename)}`, {
+    const res = await safeFetch(`${API_BASE}/api/export/${encodeURIComponent(filename)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      const err = new Error(data.error || `Error HTTP ${res.status}`);
-      err.status = res.status;
-      err.code = data.code || null;
-      throw err;
+      throw httpError(res, data);
     }
     const blob = await res.blob();
     const objectUrl = URL.createObjectURL(blob);

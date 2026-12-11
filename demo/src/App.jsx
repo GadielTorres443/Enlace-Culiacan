@@ -5,6 +5,7 @@ import {
   X,
   Lock,
   ShieldCheck,
+  WifiOff
 } from 'lucide-react';
 
 import { CULIACAN_THEMES } from './data/culiacanThemes';
@@ -202,6 +203,7 @@ export default function App() {
   const [rampConfirmedMsg, setRampConfirmedMsg] = useState('');
   const rampConfirmTimerRef = useRef(null);
   const myRampRequestRef = useRef(null); // { driverId, assisted } de la rampa que pidió este pasajero
+  const [rampPendingMine, setRampPendingMine] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -224,9 +226,11 @@ export default function App() {
     const driver = registeredDrivers.find((d) => d.id === mine.driverId);
     if (!driver || driver.status !== 'active') {
       myRampRequestRef.current = null;
-    } else if (!driver.rampRequested && Number(driver.rampsAssisted || 0) > mine.assisted) {
+      setRampPendingMine(false);
+    } else if (!driver.rampRequested) {
       myRampRequestRef.current = null;
-      showRampConfirmed(driver.unitCode);
+      setRampPendingMine(false);
+      if (Number(driver.rampsAssisted || 0) > mine.assisted) showRampConfirmed(driver.unitCode);
     }
   }, [registeredDrivers, showRampConfirmed]);
 
@@ -860,6 +864,41 @@ export default function App() {
 
   const myDriver = registeredDrivers.find((d) => d.id === myDriverId) || null;
 
+  // Aviso de conexión: espera unos segundos para no parpadear con cortes breves
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (dbConnected) {
+      setOffline(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setOffline(true), 3500);
+    return () => clearTimeout(timer);
+  }, [dbConnected]);
+  useEffect(() => {
+    const down = () => setDbConnected(false);
+    const up = () => {
+      api
+        .getState()
+        .then((data) => {
+          setDbConnected(true);
+          applyBackendState(data);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('offline', down);
+    window.addEventListener('online', up);
+    return () => {
+      window.removeEventListener('offline', down);
+      window.removeEventListener('online', up);
+    };
+  }, [applyBackendState]);
+  const offlineBanner = offline && !(soloApp === 'driver' && driverDemo) && (
+    <div className="offline-banner" role="alert">
+      <WifiOff size={15} aria-hidden="true" />
+      Sin conexión · los datos pueden estar desactualizados. Reintentando…
+    </div>
+  );
+
   // Preserve passenger's current location when switching routes!
   const handlePassengerRouteChange = (routeId) => {
     setSelectedRouteId(routeId);
@@ -1096,6 +1135,7 @@ export default function App() {
           driverId: bus.driverDbId,
           assisted: Number(prevDriverSnap?.rampsAssisted || 0),
         };
+        setRampPendingMine(true);
         if (res?.driver) {
           setRegisteredDrivers((prev) =>
             prev.map((d) => (d.id === bus.driverDbId ? mergeDriver(d, res.driver) : d))
@@ -1331,6 +1371,7 @@ export default function App() {
           className={`studio-stage${soloApp && device.isMobile ? ' studio-solo' : ''}`}
           aria-label="Apps en vivo de Pasajero y Chofer"
         >
+          {offlineBanner}
           {device.isMobile && !soloApp && (
             <div className="studio-topbar">
               <div className="drawer-tabs" style={{ width: '100%' }}>
@@ -1377,6 +1418,7 @@ export default function App() {
                   onRequestRamp={handleRequestRamp}
                   onReportWaiting={handleReportWaiting}
                   rampConfirmedMsg={rampConfirmedMsg}
+                  rampPending={rampPendingMine}
                   voiceEnabled={passengerPrefs.voiceEnabled}
                   darkMode={passengerDark}
                   onToggleDarkMode={() => setPassengerDark((v) => !v)}
@@ -1425,6 +1467,8 @@ export default function App() {
           </div>
         </main>
       )}
+
+      {world === 'gov' && offlineBanner}
 
       {/* WORLD 2: FULL-BLEED GOVERNMENT CONTROL CENTER (LAZY LOADED) */}
       {world === 'gov' && (
