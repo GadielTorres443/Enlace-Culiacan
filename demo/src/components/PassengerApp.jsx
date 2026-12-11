@@ -43,6 +43,7 @@ import {
 } from '../data/culiacanRoutes';
 import { speakText, playProximityChime } from '../utils/accessibility';
 import { requestNotificationPermission, showSystemNotification, notificationStatus } from '../utils/platform';
+import NotifyArrivalButton, { distanceToRouteKm } from './NotifyArrivalButton';
 import ArrivalSettings, { loadArrivalPrefs, saveArrivalPrefs } from './ArrivalSettings';
 import { api } from '../utils/api';
 import { CULIACAN_THEMES, DEFAULT_THEME_ID } from '../data/culiacanThemes';
@@ -140,11 +141,16 @@ export default function PassengerApp({
     setArrivalPrefs(next);
     saveArrivalPrefs(next);
   };
-  const [proximityAlertOn, setProximityAlertOn] = useState(false);
-  // El permiso de notificaciones se pide al activar la campana, no al abrir la app
+  // El aviso solo existe si la persona lo confirma para la ruta que tiene elegida
+  const [alertRouteId, setAlertRouteId] = useState(null);
+  const proximityAlertOn = Boolean(activeRoute) && alertRouteId === activeRoute.id;
+  useEffect(() => {
+    setAlertRouteId(null);
+  }, [activeRouteKey]);
+  // El permiso de notificaciones se pide al tocar el botón, no al abrir la app
   const toggleProximityAlert = async () => {
     const next = !proximityAlertOn;
-    setProximityAlertOn(next);
+    setAlertRouteId(next ? activeRoute.id : null);
     if (next && !arrivalPrefs.system && notificationStatus() === 'default') {
       if ((await requestNotificationPermission()) === 'granted') {
         updateArrivalPrefs({ ...arrivalPrefs, system: true });
@@ -417,11 +423,17 @@ export default function PassengerApp({
     setProximityTriggeredMsg('');
   }, [activeRouteKey, proximityAlertOn]);
 
+  const routeDistanceKm =
+    activeRoute && hasRealGps ? distanceToRouteKm(passengerLocation, activeRoute) : null;
+
   // Monitor arriving unit when proximity alert is enabled (<= 3 min or <= 0.5 km)
   useEffect(() => {
     if (!proximityAlertOn || !activeRoute || !hasRealGps) return;
-    const candidate = nextBus || closestOutsideBus;
-    if (!candidate || candidate.eta === null) return;
+    // La unidad que viene en camino y llega primero; las que ya pasaron no avisan
+    const candidate = allRouteBuses
+      .filter((b) => b.approaching && b.eta !== null)
+      .sort((a, b) => a.eta - b.eta)[0];
+    if (!candidate) return;
     if (candidate.eta <= arrivalPrefs.minutes || candidate.distKm <= 0.5) {
       const key = `${activeRoute.id}:${candidate.id}`;
       if (lastAlertBusKeyRef.current !== key) {
@@ -439,7 +451,7 @@ export default function PassengerApp({
         }
       }
     }
-  }, [proximityAlertOn, nextBus, closestOutsideBus, activeRoute, hasRealGps, arrivalPrefs]);
+  }, [proximityAlertOn, allRouteBuses, activeRoute, hasRealGps, arrivalPrefs]);
 
   // Reset alight alert only when a brand-new trip is selected or cleared (NEVER on async street/name enrichment)
   useEffect(() => {
@@ -1975,7 +1987,17 @@ export default function PassengerApp({
             </button>
           )}
 
-          {/* Fixed Real GPS Location Status Bar + Bus Arrival Bell */}
+          {!isAllRoutesMode && (
+            <NotifyArrivalButton
+              distanceKm={routeDistanceKm}
+              permission={locationPermission}
+              active={proximityAlertOn}
+              onToggle={toggleProximityAlert}
+              onRequestLocation={() => onRequestLocation && onRequestLocation()}
+            />
+          )}
+
+          {/* Fixed Real GPS Location Status Bar */}
           <div
             style={{
               display: 'flex',
@@ -2045,18 +2067,6 @@ export default function PassengerApp({
             >
               {hasRealGps ? 'Centrar' : 'Activar GPS'}
             </button>
-            {!isAllRoutesMode && hasRealGps && (
-              <button
-                type="button"
-                className={`proximity-bell-btn ${proximityAlertOn ? 'on' : ''}`}
-                onClick={toggleProximityAlert}
-                aria-pressed={proximityAlertOn}
-                aria-label={`Avisarme cuando falten ${arrivalPrefs.minutes} minutos o menos`}
-                title={proximityAlertOn ? `Aviso de llegada activo (≤ ${arrivalPrefs.minutes} min)` : `Avísame cuando falten ≤ ${arrivalPrefs.minutes} min`}
-              >
-                {proximityAlertOn ? <BellRing size={15} /> : <Bell size={15} />}
-              </button>
-            )}
           </div>
 
           {isAllRoutesMode ? (

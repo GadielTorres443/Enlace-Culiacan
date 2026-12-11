@@ -89,7 +89,7 @@ export default function ArrivalSettings({ prefs, onChange }) {
           ? 'Este navegador no permite notificaciones; verá el aviso dentro de la app.'
           : permission === 'denied'
           ? 'Las notificaciones están bloqueadas en el navegador; verá el aviso dentro de la app.'
-          : 'Active la campana junto a su ubicación. La app debe seguir abierta.'}
+          : 'Elija una ruta cercana y toque «Recibir notificación». La app debe seguir abierta.'}
       </small>
     </>
   );
