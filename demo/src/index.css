@@ -4797,6 +4797,8 @@ body[data-app='admin'] .layout-mobile .offline-banner,
 .pending-sends {
   color: var(--warn);
   font-weight: 800;
+  font-size: calc(0.75rem * var(--text-scale, 1));
+  margin-bottom: 6px;
 }
 
 .position-age {
@@ -4904,4 +4906,11 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.start-route-big-btn:disabled {
+  filter: grayscale(0.8);
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  animation: none;
 }

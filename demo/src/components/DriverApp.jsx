@@ -1214,7 +1214,12 @@ export default function DriverApp({
                   gap: 5,
                 }}
               >
-                <ShieldCheck size={12} /> Operador verificado
+                <ShieldCheck size={12} />{' '}
+                {awaitingApproval
+                  ? myDriver.approval === 'rejected'
+                    ? 'Registro rechazado'
+                    : 'Por aprobar'
+                  : 'Operador verificado'}
               </span>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} ref={menuRef}>
@@ -1674,15 +1679,15 @@ export default function DriverApp({
                 }}
               >
                 <span>REPORTE RÁPIDO (1 TOQUE)</span>
-                {!demo && pendingSends > 0 && (
-                  <span className="pending-sends" role="status">
-                    {pendingSends} por enviar
-                  </span>
-                )}
                 {lastFeedback && (
-                  <span style={{ color: 'var(--ok)', fontWeight: 800 }}>{lastFeedback}</span>
+                  <span style={{ color: lastFeedback.startsWith('Sin ') ? 'var(--warn)' : 'var(--ok)', fontWeight: 800 }}>{lastFeedback}</span>
                 )}
               </div>
+              {!demo && pendingSends > 0 && (
+                <div className="pending-sends" role="status">
+                  {pendingSends} por enviar al volver la señal
+                </div>
+              )}
 
               <div className="cockpit-grid cockpit-grid-4">
                 <button
