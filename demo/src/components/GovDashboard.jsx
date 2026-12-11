@@ -31,6 +31,7 @@ import {
   Sun,
 } from 'lucide-react';
 import CityMap from './CityMap';
+import ReportsPanel from './ReportsPanel';
 import RouteRemapDrawer from './RouteRemapDrawer';
 import SettingsPanel from './SettingsPanel';
 import usePresence from '../hooks/usePresence';
@@ -1310,7 +1311,7 @@ export default function GovDashboard({
           </div>
 
           {govUser && (
-          <div className="drawer-tabs drawer-tabs-3" role="tablist">
+          <div className="drawer-tabs drawer-tabs-4" role="tablist">
             <button
               type="button"
               role="tab"
@@ -1342,6 +1343,15 @@ export default function GovDashboard({
               onClick={() => setDrawerTab('alerts')}
             >
               Alertas ({alerts.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={drawerTab === 'reports'}
+              className={`drawer-tab ${drawerTab === 'reports' ? 'active' : ''}`}
+              onClick={() => setDrawerTab('reports')}
+            >
+              Reportes
             </button>
           </div>
           )}
@@ -2036,6 +2046,8 @@ export default function GovDashboard({
           )}
 
           {/* ===================== TAB 3: ALERTAS ===================== */}
+          {govUser && drawerTab === 'reports' && <ReportsPanel demoMode={demoMode} />}
+
           {govUser && drawerTab === 'alerts' && (
             <>
               {alerts.length === 0 ? (

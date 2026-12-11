@@ -86,6 +86,16 @@ db.exec(`
     recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
 
+  CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,
+    route_id TEXT,
+    driver_id INTEGER,
+    value REAL,
+    created_ms INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_events_time ON events (created_ms);
+
   CREATE TABLE IF NOT EXISTS gov_sessions (
     token TEXT PRIMARY KEY,
     username TEXT NOT NULL,

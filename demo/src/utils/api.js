@@ -304,9 +304,10 @@ export const api = {
       setGovToken('');
     }
   },
-  downloadExport: async (filename) => {
+  getReport: (from, to) => apiRequest(`/api/reports?from=${from}&to=${to}`),
+  downloadExport: async (filename, query = '') => {
     const token = getGovToken();
-    const res = await safeFetch(`${API_BASE}/api/export/${encodeURIComponent(filename)}`, {
+    const res = await safeFetch(`${API_BASE}/api/export/${encodeURIComponent(filename)}${query}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {

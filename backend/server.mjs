@@ -17,6 +17,7 @@ import {
   stripCoords,
   SHARED_POINT_LABEL,
 } from './db.mjs';
+import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'demo', 'dist');
@@ -777,6 +778,8 @@ function canEmitCooldownAlert(key, cooldownMs = 180000) {
   return true;
 }
 
+const logDriverEvent = (type, row, value = null) => logEvent(type, row.route_id, row.id, value);
+
 function insertAlert(type, badge, title, detail, verified = true) {
   const res = db
     .prepare(
@@ -816,6 +819,7 @@ function sweepStaleDrivers() {
       changed = true;
     } else if (age >= STALE_SIGNAL_MS && row.signal_status !== 'stale') {
       db.prepare("UPDATE drivers SET signal_status = 'stale' WHERE id = ?").run(row.id);
+      logDriverEvent('signal_lost', row);
       changed = true;
     }
   }
@@ -1381,6 +1385,17 @@ const server = http.createServer(async (req, res) => {
     // OFFICIAL EXPORTS (CSV / GEOJSON)
     // ============================================================
     const exportMatch = pathname.match(/^\/api\/export\/([a-z]+\.(csv|geojson))$/);
+    if (req.method === 'GET' && (pathname === '/api/reports' || pathname === '/api/export/report.csv')) {
+      if (!requireGovAuth(req, res, url)) return;
+      const range = parseRange(url.searchParams.get('from'), url.searchParams.get('to'));
+      if (!range) return sendJson(req, res, 400, { error: 'Indique un rango de fechas válido.' });
+      const report = buildReport(range, ROUTES_BY_ID);
+      if (pathname === '/api/reports') return sendJson(req, res, 200, report);
+      const { headers, rows } = reportRows(report);
+      return sendCompressedText(req, res, 200, 'text/csv; charset=utf-8', toCsv(headers, rows), {
+        'Content-Disposition': `attachment; filename="reporte_${range.from}_${range.to}.csv"`,
+      });
+    }
     if (req.method === 'GET' && exportMatch) {
       if (!requireGovAuth(req, res, url)) return;
       const file = exportMatch[1];
@@ -1906,6 +1921,7 @@ const server = http.createServer(async (req, res) => {
         if (Number.isFinite(distToRouteKm) && distToRouteKm > 0.35) {
           offRoute = 1;
           if (canEmitCooldownAlert(`detour:${id}`, 180000)) {
+            logDriverEvent('detour', existing);
             locAlerts.push(
               insertAlert(
                 'warning',
@@ -1920,6 +1936,9 @@ const server = http.createServer(async (req, res) => {
 
       const nowMs = Date.now();
       const nextSignalStatus = existing.status === 'active' ? 'ok' : 'offline';
+      if (existing.status === 'active' && existing.signal_status === 'stale' && existing.last_gps_ms) {
+        logDriverEvent('signal_back', existing, (nowMs - Number(existing.last_gps_ms)) / 1000);
+      }
       db.prepare(
         `UPDATE drivers
          SET lat = ?, lng = ?, heading = ?, speed_kmh = ?, direction = ?,
@@ -1949,6 +1968,7 @@ const server = http.createServer(async (req, res) => {
           if (peer.lat !== null && peer.lng !== null) {
             const dKm = getDistanceKm([lat, lng], [Number(peer.lat), Number(peer.lng)]);
             if (dKm < 0.45 && canEmitCooldownAlert(`bunch:${existing.route_id}`, 180000)) {
+              logDriverEvent('bunching', existing);
               locAlerts.push(
                 insertAlert(
                   'danger',
@@ -1991,6 +2011,9 @@ const server = http.createServer(async (req, res) => {
            WHERE id = ?`
         ).run(Date.now(), id);
         if (wasStale) {
+          if (existing.last_gps_ms) {
+            logDriverEvent('signal_back', existing, (Date.now() - Number(existing.last_gps_ms)) / 1000);
+          }
           const refreshed = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
           if (refreshed) broadcastDriverLoc(refreshed);
         }
@@ -2020,6 +2043,7 @@ const server = http.createServer(async (req, res) => {
       if (!requireApproved(req, res, auth.row)) return;
       const body = await readBody(req);
       const active = body.active ? 1 : 0;
+      if (active && !auth.row.emergency_active) logDriverEvent('sos', auth.row);
       const note = body.note ? String(body.note).trim() : 'Auxilio vial / Emergencia en ruta';
 
       db.prepare('UPDATE drivers SET emergency_active = ?, emergency_note = ? WHERE id = ?').run(
@@ -2105,6 +2129,8 @@ const server = http.createServer(async (req, res) => {
         incrementAssisted,
         id
       );
+      if (requested && !existing.ramp_requested) logDriverEvent('ramp_requested', existing);
+      if (incrementAssisted) logDriverEvent('ramp_assisted', existing);
 
       const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       const formattedDriver = formatDriverRow(updated);
@@ -2454,6 +2480,7 @@ const server = http.createServer(async (req, res) => {
         `Ruta ${routeName || routeId} · Registrado en Mapa de Calor`,
         false
       );
+      logEvent('demand', routeId);
       if (recentWaitingReports.size > 2000) recentWaitingReports.delete(recentWaitingReports.keys().next().value);
       recentWaitingReports.set(deviceKey, [...mine, { routeId, coords: [lat, lng], at: Date.now(), stopId: stopRow.id }]);
 
