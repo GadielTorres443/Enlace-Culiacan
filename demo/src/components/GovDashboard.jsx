@@ -49,6 +49,13 @@ import {
 } from '../utils/routeEditorMath';
 import { CULIACAN_THEMES, DEFAULT_THEME_ID } from '../data/culiacanThemes';
 
+// Los avisos locales aún sin guardar no traen fecha: son de hoy
+const alertDate = (al) =>
+  (al.createdAt ? new Date(al.createdAt.replace(' ', 'T')) : new Date()).toLocaleDateString('es-MX', {
+    day: 'numeric',
+    month: 'short',
+  });
+
 export default function GovDashboard({
   buses,
   registeredDrivers = [],
@@ -982,12 +989,19 @@ export default function GovDashboard({
       )}
 
       {/* Bottom-Left Floating Impact Metrics (hidden cleanly during active remap to maximize map room) */}
+      {demoMode && !remapMode && (
+        <div className="gov-demo-strip" role="status">
+          <FlaskConical size={15} aria-hidden="true" />
+          MODO DEMO · cifras y unidades de ejemplo, no son datos reales
+        </div>
+      )}
+
       {!remapMode && (
       <div className="floating-kpi-dock" aria-label="Indicadores en vivo">
         {demoMode ? (
           <>
             <div className="glass-metric">
-              <div className="glass-metric-label">Espera promedio</div>
+              <div className="glass-metric-label">Espera promedio <span className="demo-tag">Ejemplo</span></div>
               <div className="glass-metric-val tabular">{avgWait} min</div>
               <div className={`glass-metric-sub ${optimizedMode ? 'good' : 'bad'}`}>
                 <Clock size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
@@ -996,7 +1010,7 @@ export default function GovDashboard({
             </div>
 
             <div className="glass-metric">
-              <div className="glass-metric-label">Empalmes activos</div>
+              <div className="glass-metric-label">Empalmes activos <span className="demo-tag">Ejemplo</span></div>
               <div className="glass-metric-val tabular">{bunchingCount}</div>
               <div className={`glass-metric-sub ${bunchingCount === 0 ? 'good' : 'bad'}`}>
                 <AlertTriangle size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
@@ -1005,7 +1019,7 @@ export default function GovDashboard({
             </div>
 
             <div className="glass-metric">
-              <div className="glass-metric-label">Unidades en ruta</div>
+              <div className="glass-metric-label">Unidades en ruta <span className="demo-tag">Ejemplo</span></div>
               <div className="glass-metric-val tabular">{visibleFleet.length}</div>
               <div className="glass-metric-sub good">
                 <Accessibility size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
@@ -1168,17 +1182,19 @@ export default function GovDashboard({
                   )}
                 </SettingsPanel>
 
-                <button
-                  type="button"
-                  className="btn-soft"
-                  style={{ padding: '6px 7px' }}
-                  onClick={() => setGovMenuOpen((v) => !v)}
-                  aria-expanded={govMenuOpen}
-                  aria-label="Exportación y sesión"
-                  title="Reportes oficiales y sesión"
-                >
-                  <MoreVertical size={16} />
-                </button>
+                {govUser && (
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ padding: '6px 7px' }}
+                    onClick={() => setGovMenuOpen((v) => !v)}
+                    aria-expanded={govMenuOpen}
+                    aria-label="Exportación y sesión"
+                    title="Reportes oficiales y sesión"
+                  >
+                    <MoreVertical size={16} />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1220,7 +1236,7 @@ export default function GovDashboard({
               </button>
             </div>
 
-            {govMenuPresence.mounted && (
+            {govUser && govMenuPresence.mounted && (
               <div className={`gov-submenu${govMenuPresence.closing ? ' is-closing' : ''}`} role="menu">
                 <div className="gov-submenu-heading">Exportar Reportes Oficiales</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 8 }}>
@@ -1290,6 +1306,7 @@ export default function GovDashboard({
             )}
           </div>
 
+          {govUser && (
           <div className="drawer-tabs drawer-tabs-3" role="tablist">
             <button
               type="button"
@@ -1319,11 +1336,22 @@ export default function GovDashboard({
               Alertas ({alerts.length})
             </button>
           </div>
+          )}
         </div>
 
         <div className="drawer-body">
+          {!govUser && (
+            <div className="hotspot-card gov-locked-card">
+              <Lock size={22} aria-hidden="true" />
+              <strong>Acceso restringido</strong>
+              <span>Inicie sesión para ver paradas, choferes y alertas, y para exportar reportes.</span>
+              <button type="button" className="btn-terra" onClick={() => onOpenGovLogin && onOpenGovLogin()}>
+                Iniciar sesión
+              </button>
+            </div>
+          )}
           {/* ===================== TAB 1: PARADAS ===================== */}
-          {drawerTab === 'stops' && (
+          {govUser && drawerTab === 'stops' && (
             <>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -1768,7 +1796,7 @@ export default function GovDashboard({
           )}
 
           {/* ===================== TAB 2: CHOFERES ===================== */}
-          {drawerTab === 'drivers' && (
+          {govUser && drawerTab === 'drivers' && (
             <>
               <div
                 style={{
@@ -1979,7 +2007,7 @@ export default function GovDashboard({
           )}
 
           {/* ===================== TAB 3: ALERTAS ===================== */}
-          {drawerTab === 'alerts' && (
+          {govUser && drawerTab === 'alerts' && (
             <>
               {alerts.length === 0 ? (
                 <div className="hotspot-card" style={{ fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
@@ -2000,7 +2028,10 @@ export default function GovDashboard({
                       >
                         {al.badge}
                       </span>
-                      <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.time}</span>
+                      <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
+                        {demoMode && !al.dbId ? 'Ejemplo · ' : ''}
+                        {alertDate(al)} · {al.time}
+                      </span>
                     </div>
                     <div style={{ fontSize: 'calc(0.83rem * var(--text-scale, 1))', fontWeight: 700 }}>{al.title}</div>
                     <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.detail}</div>

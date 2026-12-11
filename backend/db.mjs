@@ -319,6 +319,7 @@ export function formatAlertRow(row) {
     title: row.title,
     detail: row.detail,
     time: row.time_label,
+    createdAt: row.created_at,
   };
 }
 
