@@ -62,6 +62,8 @@ function loadJsonArray(key) {
   }
 }
 
+import { isArriving, kmText, minutesWord } from '../utils/format';
+
 export default function PassengerApp({
   buses,
   officialStops = [],
@@ -407,11 +409,11 @@ export default function PassengerApp({
       const key = `${activeRoute.id}:${candidate.id}`;
       if (lastAlertBusKeyRef.current !== key) {
         lastAlertBusKeyRef.current = key;
-        const msg = `¡${candidate.unitCode} está por llegar! (${candidate.eta} min · ${candidate.streetDistKm.toFixed(1)} km)`;
+        const msg = `¡${candidate.unitCode} está por llegar! (${candidate.eta} min · ${kmText(candidate.streetDistKm)})`;
         setProximityTriggeredMsg(msg);
         playProximityChime();
         speakText(
-          `Atención: la unidad ${candidate.unitCode} de la ruta ${activeRoute.name} está por llegar en ${candidate.eta} minutos.`,
+          `Atención: la unidad ${candidate.unitCode} de la ruta ${activeRoute.name} está por llegar en ${candidate.eta} ${minutesWord(candidate.eta)}.`,
           true
         );
       }
@@ -486,7 +488,7 @@ export default function PassengerApp({
       const legs = activeTrip.legs || [];
       const walks = activeTrip.walks || [];
       const parts = [
-        `Guía de viaje hacia ${activeTrip.destName}, tiempo total aproximado ${activeTrip.totalMinutes} minutos.`,
+        `Guía de viaje hacia ${activeTrip.destName}, tiempo total aproximado ${activeTrip.totalMinutes} ${minutesWord(activeTrip.totalMinutes)}.`,
       ];
       if (walks[0]?.meters > 15) {
         parts.push(
@@ -527,19 +529,17 @@ export default function PassengerApp({
     }
     if (nextBus) {
       speakText(
-        `Ruta ${activeRoute.name}, unidad ${nextBus.unitCode}, a ${nextBus.streetDistKm.toFixed(
-          1
-        )} kilómetros de recorrido, ${nextBus.approaching ? 'acercándose' : 'en retorno'}, llegará en ${
+        `Ruta ${activeRoute.name}, unidad ${nextBus.unitCode}, a ${isArriving(nextBus.streetDistKm) ? 'menos de 50 metros' : `${nextBus.streetDistKm.toFixed(1)} kilómetros`} de recorrido, ${nextBus.approaching ? 'acercándose' : 'en retorno'}, llegará en ${
           nextBus.eta
-        } minutos. ${nextBus.accessible ? 'Cuenta con rampa de accesibilidad.' : 'Unidad estándar.'}`
+        } ${minutesWord(
+          nextBus.eta
+        )}. ${nextBus.accessible ? 'Cuenta con rampa de accesibilidad.' : 'Unidad estándar.'}`
       );
       return;
     }
     if (closestOutsideBus) {
       speakText(
-        `No hay unidades de la ruta ${activeRoute.name} en un radio de ${PASSENGER_RADIUS_KM} kilómetros. La unidad más cercana, ${closestOutsideBus.unitCode}, está a ${closestOutsideBus.streetDistKm.toFixed(
-          1
-        )} kilómetros y llegará en aproximadamente ${closestOutsideBus.eta} minutos.`
+        `No hay unidades de la ruta ${activeRoute.name} en un radio de ${PASSENGER_RADIUS_KM} kilómetros. La unidad más cercana, ${closestOutsideBus.unitCode}, está a ${isArriving(closestOutsideBus.streetDistKm) ? 'menos de 50 metros' : `${closestOutsideBus.streetDistKm.toFixed(1)} kilómetros`} y llegará en aproximadamente ${closestOutsideBus.eta} ${minutesWord(closestOutsideBus.eta)}.`
       );
       return;
     }
@@ -684,7 +684,7 @@ export default function PassengerApp({
     setRoutePickerOpen(false);
     if (voiceEnabled) {
       speakText(
-        `Viaje planeado hacia ${selectedDest.name} con ruta ${opt.route.name}, tiempo estimado ${opt.totalMinutes} minutos.`
+        `Viaje planeado hacia ${selectedDest.name} con ruta ${opt.route.name}, tiempo estimado ${opt.totalMinutes} ${minutesWord(opt.totalMinutes)}.`
       );
     }
 
@@ -843,9 +843,9 @@ export default function PassengerApp({
             : isAllRoutesMode
             ? `Red completa · ${ROUTES.length} rutas oficiales`
             : nextBus
-            ? `${nextBus.unitCode} · a ${nextBus.streetDistKm.toFixed(1)} km`
+            ? `${nextBus.unitCode} · ${isArriving(nextBus.streetDistKm) ? 'Llegando' : `a ${kmText(nextBus.streetDistKm)}`}`
             : closestOutsideBus
-            ? `Sin unidad en 2 km · Más cercana: ${closestOutsideBus.streetDistKm.toFixed(1)} km`
+            ? `Sin unidad en 2 km · Más cercana: ${kmText(closestOutsideBus.streetDistKm)}`
             : hasRealGps
             ? `Sin unidades en 2 km · ${activeRoute.name}`
             : `${activeRoute.name} · ${allRouteBuses.length} en ruta`}
@@ -866,7 +866,7 @@ export default function PassengerApp({
             : isAllRoutesMode
             ? 'Selecciona una ruta o toca una línea en el mapa'
             : hasRealGps
-            ? `GPS activo · ${allNearbyCount} unidades en 2 km`
+            ? `GPS activo · ${allNearbyCount} ${allNearbyCount === 1 ? 'unidad' : 'unidades'} en 2 km`
             : gpsSummaryText}
         </div>
       </div>
@@ -2189,7 +2189,7 @@ export default function PassengerApp({
                       fontWeight: 700,
                     }}
                   >
-                    a {nextBus.streetDistKm.toFixed(1)} km · {nextBus.approaching ? 'Acercándose' : 'En retorno'}
+                    {nextBus.approaching && isArriving(nextBus.streetDistKm) ? 'Llegando' : `a ${kmText(nextBus.streetDistKm)} · ${nextBus.approaching ? 'Acercándose' : 'En retorno'}`}
                   </span>
                   {nextBus.accessible && (
                     <span
@@ -2235,7 +2235,7 @@ export default function PassengerApp({
 
               <div style={{ textAlign: 'right' }}>
                 <div className="eta-big-time tabular">{nextBus.eta}</div>
-                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.88 }}>minutos</div>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.88 }}>{minutesWord(nextBus.eta)}</div>
               </div>
             </div>
           ) : (
@@ -2281,12 +2281,12 @@ export default function PassengerApp({
                 >
                   <span className="tabular">
                     La unidad más cercana (<strong>{closestOutsideBus.unitCode}</strong>) está a{' '}
-                    <strong>{closestOutsideBus.streetDistKm.toFixed(1)} km</strong> y llegará en{' '}
+                    <strong>{kmText(closestOutsideBus.streetDistKm)}</strong> y llegará en{' '}
                     <strong>{closestOutsideBus.eta} min</strong> aproximadamente.
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span className="pill-badge warn">
-                      <Clock size={11} /> {closestOutsideBus.eta} min · {closestOutsideBus.streetDistKm.toFixed(1)} km
+                      <Clock size={11} /> {closestOutsideBus.eta} min · {kmText(closestOutsideBus.streetDistKm)}
                     </span>
                     {closestOutsideBus.accessible && (
                       <span className="pill-badge access">♿ Con rampa</span>
@@ -2341,7 +2341,7 @@ export default function PassengerApp({
               <strong>
                 {followingBus
                   ? followingBus.streetDistKm !== null
-                    ? `${followingBus.unitCode} · a ${followingBus.streetDistKm.toFixed(1)} km`
+                    ? `${followingBus.unitCode} · a ${kmText(followingBus.streetDistKm)}`
                     : `${followingBus.unitCode} · en ruta`
                   : 'Sin unidad en ruta'}
               </strong>

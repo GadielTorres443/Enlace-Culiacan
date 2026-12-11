@@ -39,6 +39,8 @@ const TILE_LAYERS = {
   },
 };
 
+import { kmText } from '../utils/format';
+
 export default function CityMap({
   buses,
   selectedRouteId = 'all',
@@ -929,7 +931,7 @@ export default function CityMap({
       ].join('');
       const distLine =
         distKm !== null
-          ? `<br/>Distancia al pasajero: <strong>${distKm.toFixed(1)} km</strong>`
+          ? `<br/>Distancia al pasajero: <strong>${kmText(distKm)}</strong>`
           : '';
       const infoLine = bus.isSimulated
         ? `Ocupación: ${bus.occupancy}% ${bus.accessible ? '· ♿ Rampa' : ''}`

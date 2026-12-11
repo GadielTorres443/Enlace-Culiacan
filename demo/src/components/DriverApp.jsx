@@ -104,6 +104,8 @@ function formatSummaryDuration(totalSec) {
   return rem > 0 ? `${h} h ${rem} min` : `${h} h`;
 }
 
+import { kmText } from '../utils/format';
+
 export default function DriverApp({
   buses,
   officialStops = [],
@@ -1647,7 +1649,7 @@ export default function DriverApp({
                   >
                     <span>En ruta: {sameRouteBuses.length} unid.</span>
                     <span style={{ color: isBunching ? 'var(--danger)' : 'var(--ok)' }}>
-                      Más cercana: {nearestPeerKm.toFixed(1)} km ({minsToPeer} min)
+                      Más cercana: {kmText(nearestPeerKm)} ({minsToPeer} min)
                     </span>
                   </div>
 
