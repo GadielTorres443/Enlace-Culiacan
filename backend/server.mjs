@@ -1822,6 +1822,20 @@ const server = http.createServer(async (req, res) => {
       }
       const existing = auth.row;
 
+      // Posición guardada sin señal y enviada después: va al historial con su hora real y no mueve la unidad
+      const recordedMs = Number(body.recordedMs);
+      const ageMs = Date.now() - recordedMs;
+      if (Number.isFinite(recordedMs) && ageMs > 20000 && ageMs <= 6 * 3600 * 1000) {
+        db.prepare(
+          `INSERT INTO gps_history (driver_id, route_id, lat, lng, speed_kmh, off_route, recorded_ms)
+           VALUES (?, ?, ?, ?, ?, 0, ?)`
+        ).run(id, existing.route_id, lat, lng, Number.isFinite(body.speedKmh) ? body.speedKmh : null, Math.round(recordedMs));
+        return sendJson(req, res, 200, { ok: 1, queued: true });
+      }
+      if (Number.isFinite(recordedMs) && ageMs > 6 * 3600 * 1000) {
+        return sendJson(req, res, 400, { error: 'Posición demasiado antigua.' });
+      }
+
       // Compute compass bearing automatically if client did not provide a GPS heading
       let heading =
         typeof body.heading === 'number' && Number.isFinite(body.heading)

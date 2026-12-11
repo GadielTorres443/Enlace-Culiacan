@@ -1,3 +1,4 @@
+import { enqueue, flushQueue } from './offlineStore';
 // Vacío = mismo origen (web). Las apps empaquetadas definen VITE_API_BASE con la URL del servidor.
 const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
 
@@ -127,6 +128,49 @@ async function apiRequest(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw httpError(res, data);
   return data;
+}
+
+// Si no hay red, la acción del chofer queda en cola y se envía al volver la señal
+async function orQueue(item, request, offlineMessage) {
+  try {
+    return await request();
+  } catch (err) {
+    if (err.code !== 'NETWORK') throw err;
+    enqueue(item);
+    if (offlineMessage) err.message = offlineMessage;
+    err.queued = true;
+    throw err;
+  }
+}
+
+const sendLocation = (id, body, compact) =>
+  apiRequest(`/api/drivers/${id}/location${compact ? '?compact=1' : ''}`, {
+    method: 'PATCH',
+    headers: driverHeaders(id),
+    body: JSON.stringify(body),
+  });
+const sendEmergency = (id, active, note) =>
+  apiRequest(`/api/drivers/${id}/emergency`, {
+    method: 'PATCH',
+    headers: driverHeaders(id),
+    body: JSON.stringify({ active, note }),
+  });
+const sendAlert = (payload, driverId) =>
+  apiRequest('/api/alerts', {
+    method: 'POST',
+    headers: driverId ? { ...driverHeaders(driverId), 'X-Driver-Id': String(driverId) } : {},
+    body: JSON.stringify(payload),
+  });
+
+export function flushDriverQueue() {
+  return flushQueue((item) => {
+    if (item.kind === 'location') return sendLocation(item.driverId, { ...item.body, recordedMs: item.at }, true);
+    if (item.kind === 'sos') return sendEmergency(item.driverId, item.active, item.note);
+    return sendAlert(
+      { ...item.payload, detail: `${item.payload.detail || ''} · Enviado al recuperar señal`.slice(0, 300) },
+      item.driverId
+    );
+  });
 }
 
 export const api = {
@@ -295,12 +339,10 @@ export const api = {
       headers: driverHeaders(id),
       body: JSON.stringify(extra ? { status, ...extra } : { status }),
     }),
-  updateDriverLocation: (id, lat, lng, meta = null, compact = true) =>
-    apiRequest(`/api/drivers/${id}/location${compact ? '?compact=1' : ''}`, {
-      method: 'PATCH',
-      headers: driverHeaders(id),
-      body: JSON.stringify(meta ? { lat, lng, ...meta } : { lat, lng }),
-    }),
+  updateDriverLocation: (id, lat, lng, meta = null, compact = true) => {
+    const body = meta ? { lat, lng, ...meta } : { lat, lng };
+    return orQueue({ kind: 'location', driverId: id, body }, () => sendLocation(id, body, compact));
+  },
   heartbeatDriver: (id) =>
     apiRequest(`/api/drivers/${id}/heartbeat`, {
       method: 'PATCH',
@@ -313,11 +355,11 @@ export const api = {
       body: JSON.stringify({ requested, stopName, coords }),
     }),
   toggleDriverEmergency: (id, active, note = null) =>
-    apiRequest(`/api/drivers/${id}/emergency`, {
-      method: 'PATCH',
-      headers: driverHeaders(id),
-      body: JSON.stringify({ active, note }),
-    }),
+    orQueue(
+      { kind: 'sos', driverId: id, active, note },
+      () => sendEmergency(id, active, note),
+      'Sin señal: la alerta quedó en cola. En una emergencia llame al 911.'
+    ),
   getDriverHistory: (id) =>
     apiRequest(`/api/drivers/${id}/history`, { headers: driverHeaders(id) }),
 
@@ -364,9 +406,8 @@ export const api = {
     }),
 
   // Alerts
-  createAlert: (payload) =>
-    apiRequest('/api/alerts', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  createAlert: (payload, driverId = null) =>
+    driverId
+      ? orQueue({ kind: 'alert', driverId, payload }, () => sendAlert(payload, driverId))
+      : sendAlert(payload),
 };

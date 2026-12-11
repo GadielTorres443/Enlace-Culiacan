@@ -4793,3 +4793,17 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   max-height: calc(100% - 70px);
   overflow-y: auto;
 }
+
+.pending-sends {
+  color: var(--warn);
+  font-weight: 800;
+}
+
+.position-age {
+  background: #fbbf24;
+  color: #3b2300;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: calc(0.75rem * var(--text-scale, 1));
+  font-weight: 800;
+}

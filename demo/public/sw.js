@@ -1,9 +1,20 @@
-const CACHE_NAME = 'enlace-culiacan-v8';
+const CACHE_NAME = 'enlace-culiacan-v9';
 const TILE_CACHE = 'enlace-culiacan-tiles-v3';
 const FONT_CACHE = 'enlace-culiacan-fonts-v1';
 const MAX_CACHED_TILES = 450;
 let tilePutCounter = 0;
-const CORE_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CORE_ASSETS = ['/', '/index.html', '/pasajero', '/chofer', '/manifest.webmanifest', '/icon.svg'];
+
+// Código, estilos y trazos de las rutas: así la app abre aunque no haya señal
+async function precache() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(CORE_ASSETS);
+  try {
+    const res = await fetch('/precache.json', { cache: 'no-store' });
+    const assets = await res.json();
+    await Promise.all(assets.map((url) => cache.add(url).catch(() => {})));
+  } catch {}
+}
 
 const TILE_HOSTS = new Set([
   'server.arcgisonline.com',
@@ -30,7 +41,7 @@ async function trimCache(cacheName, maxItems) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    precache().then(() => self.skipWaiting())
   );
 });
 
@@ -41,6 +52,14 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+
+// Al tocar un aviso se vuelve a la app
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('/pasajero')))
   );
 });
 
@@ -117,7 +136,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const hit =
-            (await caches.match(request)) ||
+            (await caches.match(request, { ignoreSearch: true })) ||
             (await caches.match('/')) ||
             (await caches.match('/index.html'));
           return hit || offlineFallbackResponse();

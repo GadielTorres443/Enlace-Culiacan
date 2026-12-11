@@ -105,6 +105,8 @@ function formatSummaryDuration(totalSec) {
 }
 
 import { kmText } from '../utils/format';
+import { watchPosition, vibrate } from '../utils/platform';
+import { onQueueChange, queueSize } from '../utils/offlineStore';
 
 export default function DriverApp({
   buses,
@@ -136,6 +138,8 @@ export default function DriverApp({
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
   const [gpsSourceLabel, setGpsSourceLabel] = useState('GPS');
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [pendingSends, setPendingSends] = useState(queueSize);
+  useEffect(() => onQueueChange(setPendingSends), []);
   const nightMode = settings.darkMode;
   const setNightMode = settings.setDarkMode;
 
@@ -364,9 +368,6 @@ export default function DriverApp({
       return undefined;
     }
 
-    let watchId = null;
-    let triedLowAcc = false;
-
     const onPos = (pos) => {
       const lat = Number(pos.coords.latitude.toFixed(5));
       const lng = Number(pos.coords.longitude.toFixed(5));
@@ -409,34 +410,18 @@ export default function DriverApp({
       }
     };
 
-    const startDriverWatch = (highAccuracy) => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
+    // Se reinicia solo si deja de dar lecturas y avisa si se pierde la señal
+    let lost = false;
+    return watchPosition(onPos, (status) => {
+      if (status === 'denied') setGpsSourceLabel('Toca mapa');
+      if (status === 'lost' && !lost) {
+        lost = true;
+        setGpsSourceLabel('Sin GPS');
+        showFeedback('Se perdió la señal GPS · Reintentando', 6000);
+        vibrate([300, 120, 300]);
       }
-      watchId = navigator.geolocation.watchPosition(
-        onPos,
-        (err) => {
-          if (highAccuracy && !triedLowAcc && err && (err.code === 2 || err.code === 3)) {
-            triedLowAcc = true;
-            startDriverWatch(false);
-            return;
-          }
-          setGpsSourceLabel('Toca mapa');
-        },
-        {
-          enableHighAccuracy: highAccuracy,
-          maximumAge: 6000,
-          timeout: 12000,
-        }
-      );
-    };
-
-    startDriverWatch(true);
-
-    return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
+      if (status === 'ok') lost = false;
+    });
   }, [isOnShift, myDriver?.id]);
 
   // Conditional keep-alive heartbeat: only sends if no GPS telemetry was sent in the last 55s
@@ -1679,6 +1664,11 @@ export default function DriverApp({
                 }}
               >
                 <span>REPORTE RÁPIDO (1 TOQUE)</span>
+                {!demo && pendingSends > 0 && (
+                  <span className="pending-sends" role="status">
+                    {pendingSends} por enviar
+                  </span>
+                )}
                 {lastFeedback && (
                   <span style={{ color: 'var(--ok)', fontWeight: 800 }}>{lastFeedback}</span>
                 )}

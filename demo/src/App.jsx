@@ -22,8 +22,9 @@ import {
 } from './data/culiacanRoutes';
 import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { speakText } from './utils/accessibility';
-import { api, getDriverAuth, setDriverAuth } from './utils/api';
+import { api, getDriverAuth, setDriverAuth, flushDriverQueue } from './utils/api';
 import { realDriverToBus } from './utils/driverBus';
+import { loadSnapshot, saveSnapshot } from './utils/offlineStore';
 import { withThemeFade } from './utils/themeFade';
 import {
   prefetchCuliacanMapInBackground,
@@ -305,6 +306,14 @@ export default function App() {
       });
       setRealHotspots(data.hotspots || []);
       setAlerts(data.alerts || []);
+      if (!data.savedAt) {
+        saveSnapshot({
+          drivers: dbDrivers,
+          hotspots: data.hotspots || [],
+          alerts: data.alerts || [],
+          routeOverrides: data.routeOverrides || [],
+        });
+      }
       syncRouteOverrides(data.routeOverrides || []);
 
       setMyDriverId((savedId) => {
@@ -412,7 +421,11 @@ export default function App() {
         applyBackendState(data);
       })
       .catch(() => {
-        if (active) setDbConnected(false);
+        if (!active) return;
+        setDbConnected(false);
+        // Sin señal: se muestra lo último que se alcanzó a guardar en este teléfono
+        const snapshot = loadSnapshot();
+        if (snapshot) applyBackendState(snapshot);
       });
 
     api
@@ -864,6 +877,24 @@ export default function App() {
 
   const myDriver = registeredDrivers.find((d) => d.id === myDriverId) || null;
 
+  const lastSnapshotRef = useRef(0);
+  useEffect(() => {
+    if (!dbConnected || Date.now() - lastSnapshotRef.current < 10000) return;
+    lastSnapshotRef.current = Date.now();
+    saveSnapshot({ drivers: registeredDrivers });
+  }, [registeredDrivers, dbConnected]);
+
+  // Cola del chofer: se reenvía al recuperar la señal
+  useEffect(() => {
+    flushDriverQueue();
+    const timer = setInterval(flushDriverQueue, 15000);
+    window.addEventListener('online', flushDriverQueue);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', flushDriverQueue);
+    };
+  }, [dbConnected]);
+
   // Aviso de conexión: espera unos segundos para no parpadear con cortes breves
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -1087,16 +1118,20 @@ export default function App() {
     } catch {}
   };
 
-  const pushAlert = (alertObj, persistToDb = true) => {
+  const pushAlert = (alertObj, persistToDb = true, driverId = null) => {
     prependUniqueAlert(alertObj);
-    if (persistToDb && dbConnected) {
+    // Los reportes del chofer se intentan siempre: sin señal quedan en cola
+    if (persistToDb && (dbConnected || driverId)) {
       api
-        .createAlert({
-          type: alertObj.type,
-          badge: alertObj.badge,
-          title: alertObj.title,
-          detail: alertObj.detail,
-        })
+        .createAlert(
+          {
+            type: alertObj.type,
+            badge: alertObj.badge,
+            title: alertObj.title,
+            detail: alertObj.detail,
+          },
+          driverId
+        )
         .then((res) => {
           if (res?.alert) {
             setAlerts((prev) => [
@@ -1215,19 +1250,21 @@ export default function App() {
         detail: `Operador preparado para abordaje accesible en ${bus.routeName}`,
         time: getTimeStr(),
       },
-      Boolean(bus.isReal)
+      Boolean(bus.isReal),
+      bus.driverDbId || null
     );
   };
 
   const handleDriverAlert = ({ unitCode, routeName, type, label }) => {
-    pushAlert({
+    const alertObj = {
       id: `drv-${Date.now()}`,
       type,
       badge: unitCode,
       title: `${label} · ${routeName}`,
       detail: `Reportado por operador (${unitCode})`,
       time: getTimeStr(),
-    });
+    };
+    pushAlert(alertObj, true, myDriverId);
   };
 
   const handleReportWaiting = async ({ routeId, stopName, coords }) => {

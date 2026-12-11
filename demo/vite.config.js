@@ -1,8 +1,19 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Lista de archivos que el service worker guarda al instalarse para abrir sin señal
+const precacheList = () => ({
+  name: 'precache-list',
+  generateBundle(_, bundle) {
+    const assets = Object.keys(bundle)
+      .filter((file) => file.startsWith('assets/'))
+      .map((file) => `/${file}`);
+    this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(assets) });
+  },
+});
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precacheList()],
   build: {
     rollupOptions: {
       // Pasajero y Chofer tienen entrada propia; "/" es la vista de presentación y "/admin" el panel

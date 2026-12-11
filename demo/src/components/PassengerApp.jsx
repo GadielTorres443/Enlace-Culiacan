@@ -64,7 +64,7 @@ function loadJsonArray(key) {
   }
 }
 
-import { isArriving, kmText, minutesWord } from '../utils/format';
+import { isArriving, kmText, minutesWord, positionAge } from '../utils/format';
 
 export default function PassengerApp({
   buses,
@@ -2233,6 +2233,9 @@ export default function PassengerApp({
                   >
                     {nextBus.approaching && isArriving(nextBus.streetDistKm) ? 'Llegando' : `a ${kmText(nextBus.streetDistKm)} · ${nextBus.approaching ? 'Acercándose' : 'En retorno'}`}
                   </span>
+                  {positionAge(nextBus.lastGpsMs) && (
+                    <span className="position-age">Posición {positionAge(nextBus.lastGpsMs)}</span>
+                  )}
                   {nextBus.accessible && (
                     <span
                       style={{

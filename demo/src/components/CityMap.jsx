@@ -39,7 +39,7 @@ const TILE_LAYERS = {
   },
 };
 
-import { kmText } from '../utils/format';
+import { kmText, positionAge } from '../utils/format';
 
 export default function CityMap({
   buses,
@@ -928,6 +928,7 @@ export default function CityMap({
         isEmergency ? '<br/><strong style="color:#dc2626;">🚨 AUXILIO VIAL ACTIVO</strong>' : '',
         isOffRoute ? '<br/><strong style="color:#b45309;">⚠️ Fuera de trazo oficial</strong>' : '',
         isStale ? '<br/><span style="color:#64748b;">Sin señal GPS reciente</span>' : '',
+        positionAge(bus.lastGpsMs) ? `<br/><span style="color:#64748b;">Última posición ${positionAge(bus.lastGpsMs)}</span>` : '',
       ].join('');
       const distLine =
         distKm !== null
