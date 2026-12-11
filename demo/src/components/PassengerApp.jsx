@@ -1636,7 +1636,7 @@ export default function PassengerApp({
         <div
           style={{
             position: 'absolute',
-            top: 54,
+            top: 62,
             left: 10,
             zIndex: 550,
             display: 'inline-flex',
@@ -1688,7 +1688,7 @@ export default function PassengerApp({
           title="Cambiar entre vista de calles y vista satelital"
           style={{
             position: 'absolute',
-            top: 54,
+            top: 62,
             right: 10,
             zIndex: 550,
             border: '1px solid var(--glass-border)',

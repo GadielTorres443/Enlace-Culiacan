@@ -2492,7 +2492,7 @@ input:focus-visible {
 
 .driver-map-sub-row {
   position: absolute;
-  top: 52px;
+  top: 66px;
   left: 10px;
   right: 10px;
   z-index: 550;
@@ -4523,10 +4523,6 @@ body:not(.high-contrast).shell-dark .mobile-bottom-dock {
   padding-top: calc(8px + env(safe-area-inset-top));
 }
 
-body[data-app='admin']:has(.gov-demo-strip) .offline-banner {
-  top: 112px;
-}
-
 body[data-app='admin'] .offline-banner {
   position: fixed;
   top: 64px;
@@ -4668,25 +4664,25 @@ body[data-app='admin'] .leaflet-control-zoom a {
   font-size: calc(0.95rem * var(--text-scale, 1));
 }
 
-/* Panel en Modo DEMO */
+/* Panel en Modo DEMO: franja en su propia fila, bajo los controles */
 .gov-demo-strip {
-  position: fixed;
-  top: 66px;
-  left: 14px;
-  z-index: 900;
+  flex-basis: 100%;
+  width: fit-content;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 7px;
-  max-width: calc(100% - 28px);
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: #fbbf24;
   color: #3b2300;
   font-size: calc(0.8rem * var(--text-scale, 1));
   font-weight: 800;
   line-height: 1.3;
   box-shadow: var(--shadow-md);
-  pointer-events: none;
+}
+.gov-demo-strip svg {
+  flex-shrink: 0;
 }
 .demo-tag {
   display: inline-block;
@@ -4699,14 +4695,6 @@ body[data-app='admin'] .leaflet-control-zoom a {
   text-transform: none;
 }
 
-@media (max-width: 768px) {
-  .gov-demo-strip {
-    top: auto;
-    bottom: 150px;
-    max-width: calc(100% - 140px);
-    border-radius: 12px;
-  }
-}
 
 /* Tirador del panel deslizable y sentido de recorrido: área de toque completa */
 .sheet-drag-zone {
@@ -4715,4 +4703,38 @@ body[data-app='admin'] .leaflet-control-zoom a {
 }
 .smartphone .direction-pill {
   min-width: 48px;
+}
+
+.gov-canvas:has(.gov-demo-strip) .gov-map-full .leaflet-top.leaflet-left {
+  top: 130px;
+}
+
+/* Panel en teléfono: «Panel» arriba a la derecha, zoom debajo y las cifras en una sola fila */
+.layout-mobile .drawer-reopen-btn {
+  top: 10px;
+  bottom: auto;
+}
+.layout-mobile .gov-route-menu-wrap {
+  max-width: calc(100% - 108px);
+}
+.layout-mobile .gov-map-full .leaflet-top.leaflet-left,
+.layout-mobile .gov-canvas:has(.gov-demo-strip) .gov-map-full .leaflet-top.leaflet-left {
+  left: auto;
+  right: 2px;
+  top: 60px;
+}
+.layout-mobile .gov-demo-strip {
+  max-width: calc(100% - 64px);
+}
+.layout-mobile .floating-kpi-dock {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.layout-mobile .glass-metric {
+  min-width: 0;
+}
+body[data-app='admin'] .layout-mobile .offline-banner,
+.layout-mobile ~ .offline-banner {
+  top: auto;
+  bottom: 150px;
 }

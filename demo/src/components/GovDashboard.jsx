@@ -972,6 +972,12 @@ export default function GovDashboard({
           <Waypoints size={15} />
           <span>{remapMode ? 'Editando ruta' : 'Remapear ruta'}</span>
         </button>
+        {demoMode && !remapMode && (
+          <div className="gov-demo-strip" role="status">
+            <FlaskConical size={15} aria-hidden="true" />
+            MODO DEMO · cifras y unidades de ejemplo, no son datos reales
+          </div>
+        )}
       </div>
 
       {/* Slim Map Guidance Banner during Active Route Remap */}
@@ -989,13 +995,6 @@ export default function GovDashboard({
       )}
 
       {/* Bottom-Left Floating Impact Metrics (hidden cleanly during active remap to maximize map room) */}
-      {demoMode && !remapMode && (
-        <div className="gov-demo-strip" role="status">
-          <FlaskConical size={15} aria-hidden="true" />
-          MODO DEMO · cifras y unidades de ejemplo, no son datos reales
-        </div>
-      )}
-
       {!remapMode && (
       <div className="floating-kpi-dock" aria-label="Indicadores en vivo">
         {demoMode ? (
