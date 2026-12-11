@@ -63,6 +63,7 @@ export default function GovDashboard({
   demoMode = false,
   onToggleDemoMode,
   govUser = null,
+  onDriverApproval,
   onOpenGovLogin,
   onLogoutGov,
   onDownloadExport,
@@ -94,6 +95,7 @@ export default function GovDashboard({
   settings,
   device,
 }) {
+  const pendingDrivers = registeredDrivers.filter((d) => d.approval === 'pending');
   const [drawerOpen, setDrawerOpen] = useState(!device.isMobile);
   const [drawerTab, setDrawerTab] = useState('drivers'); // drivers | stops | alerts
   const [mapStyle, setMapStyle] = useState('urban');
@@ -1049,7 +1051,9 @@ export default function GovDashboard({
 
             <div className="glass-metric">
               <div className="glass-metric-label">Padrón oficial</div>
-              <div className="glass-metric-val tabular">{registeredDrivers.length}</div>
+              <div className="glass-metric-val tabular">
+                {registeredDrivers.filter((d) => (d.approval || 'approved') === 'approved').length}
+              </div>
               <div className="glass-metric-sub good">
                 <Users size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                 Operadores registrados
@@ -1324,6 +1328,11 @@ export default function GovDashboard({
               onClick={() => setDrawerTab('drivers')}
             >
               Choferes ({registeredDrivers.length})
+              {pendingDrivers.length > 0 && (
+                <span className="tab-badge" aria-label={`${pendingDrivers.length} por aprobar`}>
+                  {pendingDrivers.length}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -1797,6 +1806,27 @@ export default function GovDashboard({
           {/* ===================== TAB 2: CHOFERES ===================== */}
           {govUser && drawerTab === 'drivers' && (
             <>
+              {pendingDrivers.map((d) => (
+                <div key={`pending-${d.id}`} className="hotspot-card approval-card">
+                  <span className="pill-badge warn">Por aprobar</span>
+                  <strong>
+                    {d.unitCode} · {d.fullName || d.firstName}
+                  </strong>
+                  <small>
+                    {d.routeName} · Placas {d.plate}
+                    {d.licenseNumber ? ` · Lic. ${d.licenseNumber}` : ''}
+                    {d.phone ? ` · Tel. ${d.phone}` : ''}
+                  </small>
+                  <div>
+                    <button type="button" className="btn-terra" onClick={() => onDriverApproval(d.id, 'approved')}>
+                      Aprobar
+                    </button>
+                    <button type="button" className="btn-soft" onClick={() => onDriverApproval(d.id, 'rejected')}>
+                      Rechazar
+                    </button>
+                  </div>
+                </div>
+              ))}
               <div
                 style={{
                   display: 'flex',
@@ -2028,6 +2058,7 @@ export default function GovDashboard({
                         {al.badge}
                       </span>
                       <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
+                        {al.verified === false ? 'Sin verificar · ' : ''}
                         {demoMode && !al.dbId ? 'Ejemplo · ' : ''}
                         {alertDate(al)} · {al.time}
                       </span>

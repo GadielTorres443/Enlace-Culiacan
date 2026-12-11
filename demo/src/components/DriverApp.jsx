@@ -553,6 +553,9 @@ export default function DriverApp({
     }
   };
 
+  // El operador de demostración no tiene campo de aprobación: siempre puede iniciar
+  const awaitingApproval = Boolean(myDriver?.approval && myDriver.approval !== 'approved');
+
   const handleStartClick = async () => {
     if (!myDriver) return;
     if (!standbyRouteId) {
@@ -1365,11 +1368,18 @@ export default function DriverApp({
                 type="button"
                 className="start-route-big-btn"
                 onClick={handleStartClick}
-                disabled={togglingShift}
+                disabled={togglingShift || awaitingApproval}
               >
                 <Play size={28} fill="currentColor" />
                 <span>{togglingShift ? 'Conectando...' : 'Iniciar Ruta'}</span>
               </button>
+              {awaitingApproval && (
+                <div className="approval-notice" role="status">
+                  {myDriver.approval === 'rejected'
+                    ? 'El Centro de Movilidad rechazó este registro. Comuníquese con ellos.'
+                    : 'Registro pendiente de aprobación. Podrá iniciar ruta cuando el Centro de Movilidad lo apruebe.'}
+                </div>
+              )}
               {shiftError && (
                 <div className="form-error-msg" role="alert" style={{ width: '100%', textAlign: 'center' }}>
                   {shiftError}

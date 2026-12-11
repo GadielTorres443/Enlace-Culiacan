@@ -4807,3 +4807,39 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   font-size: calc(0.75rem * var(--text-scale, 1));
   font-weight: 800;
 }
+
+.approval-notice {
+  width: 100%;
+  text-align: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 800;
+  font-size: calc(0.8rem * var(--text-scale, 1));
+}
+.approval-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.approval-card small {
+  color: var(--ink-muted);
+  font-size: calc(0.75rem * var(--text-scale, 1));
+}
+.approval-card div {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.approval-card div button {
+  flex: 1;
+}
+.tab-badge {
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #3b2300;
+}

@@ -962,7 +962,7 @@ export default function App() {
 
     if (alert) prependUniqueAlert(alert);
     if (driverPrefs.voiceEnabled) {
-      speakText(`Registro completado para ${driver.fullName}. Puede iniciar su ruta cuando comience su jornada.`);
+      speakText(`Registro completado para ${driver.fullName}. El Centro de Movilidad debe aprobarlo antes de iniciar ruta.`);
     }
     return driver;
   };
@@ -1081,6 +1081,16 @@ export default function App() {
     setRegisteredDrivers((prev) => prev.map((d) => (d.id === driver.id ? mergeDriver(d, updated) : d)));
     if (alert) prependUniqueAlert(alert);
     return summary || null;
+  };
+
+  const handleDriverApproval = async (driverId, approval) => {
+    try {
+      await runProtectedGovAction(async () => {
+        const { driver, alert } = await api.setDriverApproval(driverId, approval);
+        setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? mergeDriver(d, driver) : d)));
+        if (alert) prependUniqueAlert(alert);
+      }, 'Inicie sesión para aprobar operadores.');
+    } catch {}
   };
 
   const handleDeleteDriver = async (driverId) => {
@@ -1526,6 +1536,7 @@ export default function App() {
             onOpenGovLogin={openGovLogin}
             onLogoutGov={handleGovLogout}
             onDownloadExport={handleDownloadExport}
+            onDriverApproval={handleDriverApproval}
             onDeleteDriver={handleDeleteDriver}
             onToggleDriverStatus={handleToggleDriverStatus}
             selectedRouteId={govRouteFilter}

@@ -185,6 +185,8 @@ const lastLocBroadcastMs = new Map();
 const lastHistoryMs = new Map();
 const alertCooldowns = new Map();
 const rateLimitBuckets = new Map();
+const deviceBuckets = new Map();
+const recentWaitingReports = new Map(); // dispositivo -> [{ routeId, coords, at, stopId }]
 const SSE_MAX_TOTAL = 500;
 const SSE_MAX_PER_IP = 40;
 const recoverFailures = new Map(); // identificador -> { count, lockedUntil }
@@ -517,7 +519,7 @@ function corsHeaders(req) {
   return {
     ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Driver-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Driver-Token, X-Driver-Id, X-Device-Id',
     Vary: 'Origin',
     ...SECURITY_HEADERS,
   };
@@ -668,6 +670,35 @@ function checkRateLimit(req, bucketName, maxRequests, windowMs) {
   return true;
 }
 
+// Cada teléfono manda un identificador propio. Se puede falsificar: el límite por IP sigue debajo.
+function getDeviceKey(req) {
+  const id = String(req.headers['x-device-id'] || '').trim();
+  return /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : getClientIp(req);
+}
+
+function checkDeviceLimit(req, bucketName, maxRequests, windowMs) {
+  const key = `dev-${bucketName}:${getDeviceKey(req)}`;
+  const now = Date.now();
+  if (deviceBuckets.size > 2000) deviceBuckets.delete(deviceBuckets.keys().next().value);
+  const list = (deviceBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+  const allowed = list.length < maxRequests;
+  if (allowed) list.push(now);
+  deviceBuckets.set(key, list);
+  return allowed;
+}
+
+function requireApproved(req, res, row) {
+  if (!row || row.approval === 'approved') return true;
+  sendJson(req, res, 403, {
+    error:
+      row.approval === 'rejected'
+        ? 'El Centro de Movilidad rechazó este registro. Comuníquese con ellos.'
+        : 'Su registro está pendiente de aprobación por el Centro de Movilidad.',
+    code: 'PENDING_APPROVAL',
+  });
+  return false;
+}
+
 function getDistanceKm([lat1, lng1], [lat2, lng2]) {
   const toRad = (deg) => (deg * Math.PI) / 180;
   const R = 6371;
@@ -746,13 +777,13 @@ function canEmitCooldownAlert(key, cooldownMs = 180000) {
   return true;
 }
 
-function insertAlert(type, badge, title, detail) {
+function insertAlert(type, badge, title, detail, verified = true) {
   const res = db
     .prepare(
-      `INSERT INTO alerts (type, badge, title, detail, time_label)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO alerts (type, badge, title, detail, time_label, verified)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .run(type, badge, title, detail, nowTimeLabel());
+    .run(type, badge, title, detail, nowTimeLabel(), verified ? 1 : 0);
   const row = db.prepare('SELECT * FROM alerts WHERE id = ?').get(res.lastInsertRowid);
   return formatAlertRow(row);
 }
@@ -1468,9 +1499,9 @@ const server = http.createServer(async (req, res) => {
         const rows = db
           .prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 300')
           .all()
-          .map((a) => [a.id, a.created_at, a.time_label, a.badge, a.type, a.title, a.detail]);
+          .map((a) => [a.id, a.created_at, a.time_label, a.badge, a.type, a.title, a.detail, a.verified ? 'Sí' : 'No']);
         const csv = toCsv(
-          ['ID', 'Fecha', 'Hora', 'Etiqueta', 'Tipo', 'Título', 'Detalle'],
+          ['ID', 'Fecha', 'Hora', 'Etiqueta', 'Tipo', 'Título', 'Detalle', 'Verificado'],
           rows
         );
         return sendCompressedText(req, res, 200, 'text/csv; charset=utf-8', csv, {
@@ -1533,8 +1564,9 @@ const server = http.createServer(async (req, res) => {
       const routeCode = String(body.routeCode || matchedRoute?.code || '').trim();
       const routeName = String(body.routeName || matchedRoute?.name || '').trim();
       const accessible = body.accessible ? 1 : 0;
-      const initialStatus = body.status === 'active' ? 'active' : 'offline';
-      const initialSignal = initialStatus === 'active' ? 'ok' : 'offline';
+      // Nadie entra en ruta al registrarse: primero lo aprueba el administrador
+      const initialStatus = 'offline';
+      const initialSignal = 'offline';
       const lat =
         typeof body.lat === 'number' && isValidLatLng(body.lat, body.lng) ? body.lat : null;
       const lng =
@@ -1558,6 +1590,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      if (req.headers['x-device-id'] && !checkDeviceLimit(req, 'register', 5, 3600000)) {
+        return sendJson(req, res, 429, { error: 'Este teléfono ya envió varios registros. Intente más tarde.' });
+      }
+
       try {
         const nowMs = Date.now();
         const shiftStartMs = initialStatus === 'active' ? nowMs : null;
@@ -1567,8 +1603,8 @@ const server = http.createServer(async (req, res) => {
               full_name, first_name, paternal_surname, maternal_surname,
               phone, license_number, unit_code, plate,
               concessionaire, route_id, route_code, route_name, accessible,
-              status, lat, lng, signal_status, shift_started_ms, last_gps_at, last_gps_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?)`
+              status, lat, lng, signal_status, shift_started_ms, last_gps_at, last_gps_ms, approval
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?, 'pending')`
           )
           .run(
             fullName,
@@ -1600,7 +1636,7 @@ const server = http.createServer(async (req, res) => {
 
         const alert = insertAlert(
           accessible ? 'accessibility' : 'warning',
-          'Nuevo Registro',
+          'Por aprobar',
           `${driver.unitCode} registrado · ${driver.routeCode} ${driver.routeName}`,
           `Operador: ${driver.firstName}${driver.accessible ? ' · ♿ Con rampa' : ''}`
         );
@@ -1814,6 +1850,7 @@ const server = http.createServer(async (req, res) => {
       const id = Number(locMatch[1]);
       const auth = requireDriverOrGov(req, res, url, id);
       if (!auth) return;
+      if (!requireApproved(req, res, auth.row)) return;
       const body = await readBody(req);
       const lat = Number(body.lat);
       const lng = Number(body.lng);
@@ -1978,7 +2015,9 @@ const server = http.createServer(async (req, res) => {
     const emergMatch = pathname.match(/^\/api\/drivers\/(\d+)\/emergency$/);
     if (req.method === 'PATCH' && emergMatch) {
       const id = Number(emergMatch[1]);
-      if (!requireDriverOrGov(req, res, url, id)) return;
+      const auth = requireDriverOrGov(req, res, url, id);
+      if (!auth) return;
+      if (!requireApproved(req, res, auth.row)) return;
       const body = await readBody(req);
       const active = body.active ? 1 : 0;
       const note = body.note ? String(body.note).trim() : 'Auxilio vial / Emergencia en ruta';
@@ -2083,6 +2122,7 @@ const server = http.createServer(async (req, res) => {
       if (!auth) return;
       const body = await readBody(req);
       const prevRow = auth.row;
+      if (body.status === 'active' && !requireApproved(req, res, prevRow)) return;
 
       if (body.status !== 'active' && body.status !== 'offline') {
         return sendJson(req, res, 400, { error: 'Estado de turno inválido (use active u offline).' });
@@ -2296,6 +2336,34 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { driver, alert, summary });
     }
 
+    // Aprobar o rechazar un registro (solo administrador)
+    const approvalMatch = pathname.match(/^\/api\/drivers\/(\d+)\/approval$/);
+    if (req.method === 'PATCH' && approvalMatch) {
+      if (!requireGovAuth(req, res, url)) return;
+      const id = Number(approvalMatch[1]);
+      const body = await readBody(req);
+      if (body.approval !== 'approved' && body.approval !== 'rejected') {
+        return sendJson(req, res, 400, { error: 'Indique approved o rejected.' });
+      }
+      const existing = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      if (!existing) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
+      db.prepare('UPDATE drivers SET approval = ? WHERE id = ?').run(body.approval, id);
+      if (body.approval === 'rejected') {
+        db.prepare(
+          "UPDATE drivers SET status = 'offline', signal_status = 'offline', shift_started_ms = NULL, ramp_requested = 0, emergency_active = 0 WHERE id = ?"
+        ).run(id);
+      }
+      const driver = formatDriverRow(db.prepare('SELECT * FROM drivers WHERE id = ?').get(id));
+      const alert = insertAlert(
+        'warning',
+        body.approval === 'approved' ? 'Aprobado' : 'Rechazado',
+        `Registro ${body.approval === 'approved' ? 'aprobado' : 'rechazado'}: ${driver.unitCode}`,
+        `Operador: ${driver.firstName}`
+      );
+      broadcastPatch({ driver, alert });
+      return sendJson(req, res, 200, { driver, alert });
+    }
+
     // Delete driver (Government Auth required)
     const deleteMatch = pathname.match(/^\/api\/drivers\/(\d+)$/);
     if (req.method === 'DELETE' && deleteMatch) {
@@ -2339,6 +2407,18 @@ const server = http.createServer(async (req, res) => {
       }
       const peakHour = String(body.peakHour || 'En vivo');
 
+      // Un mismo teléfono no suma dos veces el mismo punto en 10 minutos
+      const deviceKey = getDeviceKey(req);
+      const mine = (recentWaitingReports.get(deviceKey) || []).filter((r) => Date.now() - r.at < 600000);
+      const repeated = mine.find((r) => r.routeId === routeId && getDistanceKm(r.coords, [lat, lng]) <= 0.15);
+      if (repeated) {
+        const row = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(repeated.stopId);
+        if (row) return sendJson(req, res, 200, { hotspot: formatStopRow(row), alert: null, duplicate: true });
+      }
+      if (!checkDeviceLimit(req, 'waiting', 4, 600000)) {
+        return sendJson(req, res, 429, { error: 'Has enviado varios reportes seguidos. Intenta más tarde.' });
+      }
+
       // Cluster demand reports within <= 80 m (or exact name) on the same route so real GPS users aggregate properly
       const sameRouteProposals = db
         .prepare("SELECT * FROM strategic_stops WHERE route_id = ? AND status = 'proposed'")
@@ -2371,8 +2451,11 @@ const server = http.createServer(async (req, res) => {
         'warning',
         'Demanda',
         `Solicitud de parada en ${stopName}`,
-        `Ruta ${routeName || routeId} · Registrado en Mapa de Calor`
+        `Ruta ${routeName || routeId} · Registrado en Mapa de Calor`,
+        false
       );
+      if (recentWaitingReports.size > 2000) recentWaitingReports.delete(recentWaitingReports.keys().next().value);
+      recentWaitingReports.set(deviceKey, [...mine, { routeId, coords: [lat, lng], at: Date.now(), stopId: stopRow.id }]);
 
       const hotspot = formatStopRow(stopRow);
       broadcastPatch({ hotspot, alert });
@@ -2527,7 +2610,25 @@ const server = http.createServer(async (req, res) => {
       const badge = clean(body.badge, 'Aviso', 24);
       const title = stripCoords(clean(body.title, 'Aviso de operación', 140));
       const detail = stripCoords(clean(body.detail, '', 300));
-      const alert = insertAlert(type, badge, title, detail);
+      // Verificado solo si lo manda un operador aprobado con su token o el panel
+      const driverId = Number(req.headers['x-driver-id']);
+      const driverRow = driverId ? db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId) : null;
+      const verified = Boolean(
+        getSessionFromReq(req, url) ||
+          (driverRow && driverRow.approval === 'approved' && hasValidDriverToken(req, driverRow))
+      );
+      if (!verified) {
+        const repeated = db
+          .prepare(
+            "SELECT * FROM alerts WHERE verified = 0 AND title = ? AND detail = ? AND created_at >= datetime('now', 'localtime', '-10 minutes') ORDER BY id DESC LIMIT 1"
+          )
+          .get(title, detail);
+        if (repeated) return sendJson(req, res, 200, { alert: formatAlertRow(repeated), duplicate: true });
+        if (!checkDeviceLimit(req, 'alerts', 8, 600000)) {
+          return sendJson(req, res, 429, { error: 'Demasiados avisos desde este teléfono. Intente más tarde.' });
+        }
+      }
+      const alert = insertAlert(type, badge, title, detail, verified);
       broadcastPatch({ alert });
       return sendJson(req, res, 201, { alert });
     }

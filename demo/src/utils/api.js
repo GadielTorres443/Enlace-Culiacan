@@ -113,10 +113,25 @@ function httpError(res, data) {
   return err;
 }
 
+// Identificador anónimo del teléfono: sirve para limitar abusos, no dice quién es la persona
+function getDeviceId() {
+  try {
+    let id = window.localStorage.getItem('enlace_culiacan_device_id');
+    if (!id) {
+      id = window.crypto?.randomUUID?.() || `d-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem('enlace_culiacan_device_id', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 async function apiRequest(path, options = {}) {
   const token = getGovToken();
   const headers = {
     'Content-Type': 'application/json',
+    'X-Device-Id': getDeviceId(),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
@@ -328,6 +343,11 @@ export const api = {
       method: 'PATCH',
       headers: driverHeaders(id),
       body: JSON.stringify(payload),
+    }),
+  setDriverApproval: (id, approval) =>
+    apiRequest(`/api/drivers/${id}/approval`, {
+      method: 'PATCH',
+      body: JSON.stringify({ approval }),
     }),
   deleteDriver: (id) =>
     apiRequest(`/api/drivers/${id}`, {

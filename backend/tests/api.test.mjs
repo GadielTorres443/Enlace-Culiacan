@@ -18,6 +18,13 @@ describe('API general', () => {
   const register = async (extra) => {
     const res = await s.api('/api/drivers', { method: 'POST', body: driverPayload({ routeId: ROUTE_ID, ...extra }) });
     assert.equal(res.status, 201, res.text);
+    // Los registros nuevos quedan pendientes: las demás pruebas parten de un operador aprobado
+    const ok = await s.api(`/api/drivers/${res.data.driver.id}/approval`, {
+      method: 'PATCH',
+      token: admin,
+      body: { approval: 'approved' },
+    });
+    assert.equal(ok.status, 200, ok.text);
     return res.data;
   };
 

@@ -132,11 +132,17 @@ const migrations = [
   ['shift_started_ms', 'ALTER TABLE drivers ADD COLUMN shift_started_ms INTEGER'],
   ['ramps_assisted', 'ALTER TABLE drivers ADD COLUMN ramps_assisted INTEGER NOT NULL DEFAULT 0'],
   ['driver_token_hash', 'ALTER TABLE drivers ADD COLUMN driver_token_hash TEXT'],
+  // Los operadores que ya existían quedan aprobados; los nuevos se registran como pendientes
+  ['approval', "ALTER TABLE drivers ADD COLUMN approval TEXT NOT NULL DEFAULT 'approved'"],
 ];
 for (const [col, sql] of migrations) {
   if (!existingCols.has(col)) {
     db.exec(sql);
   }
+}
+
+if (!db.prepare('PRAGMA table_info(alerts)').all().some((c) => c.name === 'verified')) {
+  db.exec('ALTER TABLE alerts ADD COLUMN verified INTEGER NOT NULL DEFAULT 1');
 }
 
 // Privacidad: las alertas antiguas guardaban nombre completo y licencia del operador.
@@ -236,6 +242,7 @@ export function formatDriverRow(row) {
     routeName: row.route_name,
     accessible: Boolean(row.accessible),
     status: row.status,
+    approval: row.approval || 'approved',
     lat: row.lat !== null && row.lat !== undefined ? Number(row.lat) : null,
     lng: row.lng !== null && row.lng !== undefined ? Number(row.lng) : null,
     heading: row.heading !== null && row.heading !== undefined ? Number(row.heading) : null,
@@ -320,6 +327,7 @@ export function formatAlertRow(row) {
     detail: row.detail,
     time: row.time_label,
     createdAt: row.created_at,
+    verified: row.verified === undefined ? true : Boolean(row.verified),
   };
 }
 
