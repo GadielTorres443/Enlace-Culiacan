@@ -148,7 +148,7 @@ export default function RouteSearchSelect({
                       </span>
                     </span>
                     {r.isRemapped && (
-                      <span className="pill-badge access" style={{ fontSize: 'calc(0.58rem * var(--text-scale, 1))', flexShrink: 0 }}>
+                      <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
                         Actualizada
                       </span>
                     )}

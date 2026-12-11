@@ -95,7 +95,7 @@ export default function RouteRemapDrawer({
               Remapear Rutas
             </div>
             {isSelectedEdited && (
-              <span className="pill-badge access" style={{ fontSize: 'calc(0.64rem * var(--text-scale, 1))', flexShrink: 0 }}>
+              <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
                 Editada
               </span>
             )}
@@ -104,7 +104,7 @@ export default function RouteRemapDrawer({
           <button
             type="button"
             className="btn-soft"
-            style={{ padding: '5px 10px', fontSize: 'calc(0.73rem * var(--text-scale, 1))', flexShrink: 0 }}
+            style={{ padding: '5px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}
             onClick={onRequestExit}
             aria-label="Salir del editor de rutas"
           >
@@ -119,7 +119,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-soft"
-                style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))' }}
+                style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                 onClick={onCancelExit}
               >
                 Seguir
@@ -127,7 +127,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-terra"
-                style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))', background: 'var(--danger)' }}
+                style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', background: 'var(--danger)' }}
                 onClick={onConfirmExit}
               >
                 Descartar
@@ -158,7 +158,7 @@ export default function RouteRemapDrawer({
             <button
               type="button"
               className="btn-soft"
-              style={{ padding: '5px 9px', fontSize: 'calc(0.71rem * var(--text-scale, 1))', flexShrink: 0 }}
+              style={{ padding: '5px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}
               onClick={() => onToggleRouteList(true)}
             >
               <ArrowLeftRight size={12} /> Cambiar
@@ -188,7 +188,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-soft"
-                style={{ padding: '3px 7px', fontSize: 'calc(0.67rem * var(--text-scale, 1))' }}
+                style={{ padding: '3px 7px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                 onClick={() => onToggleRouteList(false)}
               >
                 Volver
@@ -208,7 +208,7 @@ export default function RouteRemapDrawer({
             </div>
 
             {filteredRoutes.length === 0 ? (
-              <div className="hotspot-card" style={{ fontSize: 'calc(0.78rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
+              <div className="hotspot-card" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
                 No se encontraron rutas con "{searchQuery}".
               </div>
             ) : (
@@ -231,13 +231,13 @@ export default function RouteRemapDrawer({
                           <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {route.name} <span style={{ opacity: 0.72, fontWeight: 700 }}>({route.code})</span>
                           </strong>
-                          <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.68rem * var(--text-scale, 1))' }}>
+                          <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}>
                             {route.kmIda} km Ida · {route.zone}
                           </small>
                         </span>
                       </span>
                       {isCustom && (
-                        <span className="pill-badge access" style={{ fontSize: 'calc(0.62rem * var(--text-scale, 1))', flexShrink: 0 }}>
+                        <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
                           Editada
                         </span>
                       )}
@@ -310,10 +310,10 @@ export default function RouteRemapDrawer({
             {/* Street Snapping Toggle */}
             <div className="remap-snap-card">
               <div style={{ minWidth: 0 }}>
-                <strong style={{ fontSize: 'calc(0.78rem * var(--text-scale, 1))', color: 'var(--ink)', display: 'block' }}>
+                <strong style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink)', display: 'block' }}>
                   Ajustar a calles y avenidas
                 </strong>
-                <small style={{ fontSize: 'calc(0.68rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3, display: 'block', marginTop: 2 }}>
+                <small style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3, display: 'block', marginTop: 2 }}>
                   {snapToStreets
                     ? 'Traza automáticamente sobre vialidades reales de Culiacán.'
                     : 'Modo libre (línea directa entre puntos sin ajuste vial).'}
@@ -336,7 +336,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-soft"
-                style={{ padding: '7px 9px', fontSize: 'calc(0.72rem * var(--text-scale, 1))' }}
+                style={{ padding: '7px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                 onClick={onUndo}
                 disabled={!canUndo || snappingBusy || saving}
                 title="Deshacer último movimiento"
@@ -346,7 +346,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-soft"
-                style={{ padding: '7px 9px', fontSize: 'calc(0.72rem * var(--text-scale, 1))' }}
+                style={{ padding: '7px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                 onClick={onRedo}
                 disabled={!canRedo || snappingBusy || saving}
                 title="Rehacer movimiento"
@@ -356,7 +356,7 @@ export default function RouteRemapDrawer({
               <button
                 type="button"
                 className="btn-soft"
-                style={{ padding: '7px 9px', fontSize: 'calc(0.72rem * var(--text-scale, 1))', marginLeft: 'auto' }}
+                style={{ padding: '7px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', marginLeft: 'auto' }}
                 onClick={onRequestReset}
                 disabled={(!isSelectedEdited && !isDirty) || snappingBusy || saving || resetting}
                 title="Restaurar trazo oficial original GTFS"
@@ -372,7 +372,7 @@ export default function RouteRemapDrawer({
                   <button
                     type="button"
                     className="btn-soft"
-                    style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))' }}
+                    style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                     onClick={onCancelReset}
                   >
                     No
@@ -380,7 +380,7 @@ export default function RouteRemapDrawer({
                   <button
                     type="button"
                     className="btn-terra"
-                    style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))', background: 'var(--danger)' }}
+                    style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', background: 'var(--danger)' }}
                     onClick={onConfirmReset}
                     disabled={resetting}
                   >

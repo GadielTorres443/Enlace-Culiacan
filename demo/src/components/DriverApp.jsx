@@ -798,7 +798,7 @@ export default function DriverApp({
             ? '♿ RAMPA SOLICITADA'
             : `${currentBus.unitCode} · ${currentBus.routeName}`}
         </div>
-        <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }} className="tabular">
+        <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }} className="tabular">
           {formatShiftTimer(elapsedSec)} · Sentido {direction}
           {nextStopInfo ? ` · ${nextStopInfo.distLabel}` : ''}
         </div>
@@ -840,7 +840,7 @@ export default function DriverApp({
           <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink)' }}>
             <FlaskConical size={15} color="var(--accent-text, var(--terra-800))" /> Modo DEMO
           </strong>
-          <small style={{ display: 'block', fontSize: 'calc(0.68rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.3 }}>
+          <small style={{ display: 'block', fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.3 }}>
             {demoLocked ? 'Finalice su jornada para usarlo' : 'Pruebe la app sin enviar datos'}
           </small>
         </div>
@@ -903,7 +903,7 @@ export default function DriverApp({
                   ? 'Acceso de Operador'
                   : 'Registro de Operador'}
               </div>
-              <div style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2 }}>
+              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2 }}>
                 {isEditingProfile
                   ? 'Actualice unidad, placas, teléfono o rampa'
                   : onboardingTab === 'recover'
@@ -917,7 +917,7 @@ export default function DriverApp({
                 <button
                   type="button"
                   className="btn-soft"
-                  style={{ padding: '6px 10px', fontSize: 'calc(0.74rem * var(--text-scale, 1))' }}
+                  style={{ padding: '6px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                   onClick={handleCancelForm}
                   aria-label="Cancelar y volver al perfil actual"
                 >
@@ -967,7 +967,7 @@ export default function DriverApp({
                   border: '1px solid var(--glass-border)',
                   borderRadius: 12,
                   padding: '10px 12px',
-                  fontSize: 'calc(0.74rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   color: 'var(--ink-soft)',
                   lineHeight: 1.45,
                 }}
@@ -1217,7 +1217,7 @@ export default function DriverApp({
                   background: 'rgba(255,255,255,0.16)',
                   padding: '4px 10px',
                   borderRadius: 999,
-                  fontSize: 'calc(0.68rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1228,7 +1228,7 @@ export default function DriverApp({
               </span>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} ref={menuRef}>
-                <span style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.85 }}>
+                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.85 }}>
                   Fuera de turno
                 </span>
                 {settingsButton('driver-menu-trigger')}
@@ -1276,7 +1276,7 @@ export default function DriverApp({
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', opacity: 0.82 }}>Operador registrado</div>
+              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', opacity: 0.82 }}>Operador registrado</div>
               <div style={{ fontSize: 'calc(1.22rem * var(--text-scale, 1))', fontWeight: 800, letterSpacing: '-0.02em', marginTop: 2 }}>
                 {myDriver.fullName}
               </div>
@@ -1295,7 +1295,7 @@ export default function DriverApp({
             {shiftSummary && (
               <div className="shift-summary-card" role="status">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 'calc(0.78rem * var(--text-scale, 1))', color: 'var(--ok)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <strong style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ok)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <CheckCircle2 size={14} /> Resumen de jornada finalizada
                   </strong>
                   <button
@@ -1333,11 +1333,11 @@ export default function DriverApp({
 
             <div className="standby-info-box">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
-                <span style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, color: 'var(--ink-muted)' }}>
                   RUTA ASIGNADA PARA LA JORNADA (A–Z)
                 </span>
                 {ROUTES.find((r) => r.id === standbyRouteId)?.isRemapped && (
-                  <span className="pill-badge access" style={{ fontSize: 'calc(0.6rem * var(--text-scale, 1))', flexShrink: 0 }}>
+                  <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
                     Trazo actualizado
                   </span>
                 )}
@@ -1350,7 +1350,7 @@ export default function DriverApp({
               />
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, gap: 8 }}>
-                <span style={{ fontSize: 'calc(0.71rem * var(--text-scale, 1))', fontWeight: 700, color: 'var(--ink-soft)' }}>
+                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, color: 'var(--ink-soft)' }}>
                   Sentido de recorrido:
                 </span>
                 <div className="direction-toggle" role="group" aria-label="Sentido de la ruta">
@@ -1367,7 +1367,7 @@ export default function DriverApp({
                 </div>
               </div>
 
-              <div style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 8 }}>
+              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 8 }}>
                 {myDriver.concessionaire}
               </div>
             </div>
@@ -1388,7 +1388,7 @@ export default function DriverApp({
                   {shiftError}
                 </div>
               )}
-              <div style={{ fontSize: 'calc(0.73rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center' }}>
+              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center' }}>
                 {demo
                   ? 'Modo DEMO: la ubicación es simulada y no se transmite.'
                   : 'Su ubicación GPS se transmitirá únicamente mientras la ruta permanezca activa.'}
@@ -1507,14 +1507,16 @@ export default function DriverApp({
                   <button
                     type="button"
                     className="btn-soft"
-                    style={{ padding: '4px 9px', fontSize: 'calc(0.7rem * var(--text-scale, 1))' }}
+                    style={{ padding: '4px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                     onClick={handleSosAction}
                   >
                     Finalizar SOS
                   </button>
                 </div>
-                <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))' }}>
-                  El Panel de Administración recibe sus coordenadas GPS prioritarias en tiempo real.
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}>
+                  {demo
+                    ? 'SOS simulado: en el Modo DEMO no se envía nada.'
+                    : 'El Panel de Administración recibe sus coordenadas GPS prioritarias en tiempo real.'}
                 </div>
               </div>
             )}
@@ -1536,7 +1538,7 @@ export default function DriverApp({
                   <Accessibility size={20} />
                   RAMPA SOLICITADA EN PARADA
                 </div>
-                <div style={{ fontSize: 'calc(0.76rem * var(--text-scale, 1))', fontWeight: 600 }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 600 }}>
                   Un pasajero solicita abordaje accesible en {currentBus.rampStopName || route.stops[1]?.name || route.stops[0]?.name || 'próxima parada'}.
                 </div>
                 <button
@@ -1586,7 +1588,7 @@ export default function DriverApp({
             {/* Real Headway Separation Radar */}
             <div className={`headway-card ${isBunching ? 'bunching' : 'synced'}`}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
                   Radar de Separación
                 </span>
                 <span className={`pill-badge ${isBunching ? 'danger' : 'ok'}`}>
@@ -1638,7 +1640,7 @@ export default function DriverApp({
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      fontSize: 'calc(0.74rem * var(--text-scale, 1))',
+                      fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                       fontWeight: 700,
                     }}
                     className="tabular"
@@ -1649,7 +1651,7 @@ export default function DriverApp({
                     </span>
                   </div>
 
-                  <div style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', fontWeight: 600, marginTop: 6 }}>
+                  <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 600, marginTop: 6 }}>
                     {isBunching
                       ? 'Reduzca su velocidad 2 minutos para mantener el intervalo y equilibrar el pasaje.'
                       : 'Separación adecuada respecto a las unidades activas en esta ruta.'}
@@ -1663,13 +1665,13 @@ export default function DriverApp({
             </div>
 
             {/* One-Tap Cockpit Reports (Cooldown-Protected) + Priority SOS */}
-            <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="cockpit-reports">
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   fontWeight: 700,
                   color: 'var(--ink-muted)',
                 }}
@@ -1730,7 +1732,7 @@ export default function DriverApp({
 
               <div
                 style={{
-                  fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   color: 'var(--ink-muted)',
                   display: 'flex',
                   justifyContent: 'space-between',

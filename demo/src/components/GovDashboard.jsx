@@ -880,14 +880,14 @@ export default function GovDashboard({
                   }}
                 >
                   <span style={{ fontWeight: 800 }}>Todas las rutas ({ROUTES.length})</span>
-                  <span style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', opacity: 0.8 }}>{buses.length} unidades</span>
+                  <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', opacity: 0.8 }}>{buses.length} unidades</span>
                 </button>
 
                 {filteredRoutes.length === 0 ? (
                   <div
                     style={{
                       padding: '12px 10px',
-                      fontSize: 'calc(0.76rem * var(--text-scale, 1))',
+                      fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                       color: 'var(--ink-muted)',
                       textAlign: 'center',
                     }}
@@ -916,7 +916,7 @@ export default function GovDashboard({
                             <strong>{route.name}</strong> <span style={{ opacity: 0.72 }}>({route.code})</span>
                           </span>
                         </span>
-                        <span style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', opacity: 0.78, whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', opacity: 0.78, whiteSpace: 'nowrap' }}>
                           {unitCount} unid.
                         </span>
                       </button>
@@ -940,7 +940,7 @@ export default function GovDashboard({
               key={layer.id}
               type="button"
               className={`route-chip ${mapStyle === layer.id ? 'active' : ''}`}
-              style={{ padding: '5px 10px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+              style={{ padding: '5px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
               onClick={() => setMapStyle(layer.id)}
             >
               {layer.label}
@@ -1139,7 +1139,7 @@ export default function GovDashboard({
                       <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink)' }}>
                         <FlaskConical size={15} color="var(--accent-text, var(--terra-800))" /> Modo DEMO
                       </strong>
-                      <small style={{ display: 'block', fontSize: 'calc(0.68rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.3 }}>
+                      <small style={{ display: 'block', fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.3 }}>
                         Simula unidades en las 47 rutas
                       </small>
                     </div>
@@ -1329,7 +1329,7 @@ export default function GovDashboard({
                 <button
                   type="button"
                   className={placingStop ? 'btn-terra' : 'btn-soft'}
-                  style={{ flex: 1, padding: '9px 10px', fontSize: 'calc(0.76rem * var(--text-scale, 1))' }}
+                  style={{ flex: 1, padding: '9px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                   onClick={() => {
                     const next = !placingStop;
                     setEditingStopId(null);
@@ -1346,7 +1346,7 @@ export default function GovDashboard({
                 <button
                   type="button"
                   className={showHeatmap ? 'btn-terra' : 'btn-soft'}
-                  style={{ padding: '9px 10px', fontSize: 'calc(0.76rem * var(--text-scale, 1))' }}
+                  style={{ padding: '9px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                   onClick={onToggleHeatmap}
                   title="Mostrar u ocultar mapa de calor ciudadano"
                 >
@@ -1379,7 +1379,7 @@ export default function GovDashboard({
               {placingStop && (
                 <form className="hotspot-card" onSubmit={handleSaveOfficialStop} style={{ borderColor: '#157347', background: 'var(--ok-soft)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 'calc(0.78rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--ok)' }}>
+                    <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--ok)' }}>
                       Parada Oficial por Zona
                     </span>
                     <div style={{ display: 'inline-flex', gap: 4 }}>
@@ -1394,7 +1394,7 @@ export default function GovDashboard({
                             color: zoneRadiusKm === rKm ? 'var(--white)' : 'var(--ok)',
                             borderRadius: 999,
                             padding: '2px 7px',
-                            fontSize: 'calc(0.67rem * var(--text-scale, 1))',
+                            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                             fontWeight: 800,
                             fontFamily: 'inherit',
                             cursor: 'pointer',
@@ -1406,7 +1406,7 @@ export default function GovDashboard({
                     </div>
                   </div>
 
-                  <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', color: 'var(--ink-soft)' }}>
+                  <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-soft)' }}>
                     {pendingStopCoords
                       ? `Punto seleccionado (${pendingStopCoords[0]}, ${pendingStopCoords[1]})`
                       : 'Haga clic en cualquier crucero o zona del mapa para detectar automáticamente las rutas que se juntan ahí.'}
@@ -1415,7 +1415,7 @@ export default function GovDashboard({
                   {pendingStopCoords && (
                     <div className="zone-routes-box">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <span style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)' }}>
+                        <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)' }}>
                           {nearbyZoneRoutes.length > 0
                             ? `${nearbyZoneRoutes.length} rutas convergen en ${Math.round(zoneRadiusKm * 1000)} m:`
                             : `Sin rutas en ${Math.round(zoneRadiusKm * 1000)} m (pruebe 600 m)`}
@@ -1430,7 +1430,7 @@ export default function GovDashboard({
                               border: 'none',
                               background: 'transparent',
                               color: 'var(--ok)',
-                              fontSize: 'calc(0.68rem * var(--text-scale, 1))',
+                              fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                               fontWeight: 800,
                               cursor: 'pointer',
                               padding: 0,
@@ -1479,7 +1479,7 @@ export default function GovDashboard({
                       background: 'var(--white)',
                       color: 'var(--ink)',
                       fontFamily: 'inherit',
-                      fontSize: 'calc(0.78rem * var(--text-scale, 1))',
+                      fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                       fontWeight: 600,
                     }}
                   />
@@ -1574,7 +1574,7 @@ export default function GovDashboard({
                         onSubmit={(e) => handleSaveEditStop(e, hs.id)}
                         style={{ borderColor: 'var(--terra-800)', background: 'var(--terra-50)' }}
                       >
-                        <div style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)' }}>
+                        <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)' }}>
                           Editar parada oficial
                         </div>
                         <input
@@ -1590,7 +1590,7 @@ export default function GovDashboard({
                             background: 'var(--white)',
                             color: 'var(--ink)',
                             fontFamily: 'inherit',
-                            fontSize: 'calc(0.78rem * var(--text-scale, 1))',
+                            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                             fontWeight: 600,
                           }}
                         />
@@ -1626,7 +1626,7 @@ export default function GovDashboard({
                           <button
                             type="button"
                             className="btn-soft"
-                            style={{ padding: '6px 9px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+                            style={{ padding: '6px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                             onClick={() => setEditingStopId(null)}
                           >
                             Cancelar
@@ -1640,7 +1640,7 @@ export default function GovDashboard({
                             style={{
                               flex: 1,
                               padding: '6px 9px',
-                              fontSize: 'calc(0.73rem * var(--text-scale, 1))',
+                              fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                               opacity:
                                 !editStopName.trim() || editStopRouteIds.length === 0 ? 0.55 : 1,
                             }}
@@ -1694,7 +1694,7 @@ export default function GovDashboard({
                             <button
                               type="button"
                               className="btn-soft"
-                              style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))' }}
+                              style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                               onClick={() => setConfirmDeleteStopId(null)}
                             >
                               No
@@ -1702,7 +1702,7 @@ export default function GovDashboard({
                             <button
                               type="button"
                               className="btn-terra"
-                              style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))', background: 'var(--danger)' }}
+                              style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', background: 'var(--danger)' }}
                               onClick={() => {
                                 setConfirmDeleteStopId(null);
                                 if (onRejectHotspot) onRejectHotspot(hs.id);
@@ -1727,7 +1727,7 @@ export default function GovDashboard({
                           )}
                         </div>
                       ) : (
-                        <div style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
+                        <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
                           {assignedRoutes[0]
                             ? `${assignedRoutes[0].name} (${assignedRoutes[0].code})`
                             : 'Todas las rutas'}{' '}
@@ -1779,7 +1779,7 @@ export default function GovDashboard({
                   borderRadius: 11,
                   background: dbConnected ? 'var(--ok-soft)' : 'var(--warn-soft)',
                   color: dbConnected ? 'var(--ok)' : 'var(--warn)',
-                  fontSize: 'calc(0.74rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   fontWeight: 700,
                 }}
               >
@@ -1900,7 +1900,7 @@ export default function GovDashboard({
                         </div>
                       )}
 
-                      <div style={{ fontSize: 'calc(0.73rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
                         <strong>
                           {drv.routeName} ({drv.routeCode})
                         </strong>
@@ -1920,7 +1920,7 @@ export default function GovDashboard({
                             <button
                               type="button"
                               className="btn-soft"
-                              style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))' }}
+                              style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                               onClick={() => setConfirmDeleteDriverId(null)}
                             >
                               Cancelar
@@ -1928,7 +1928,7 @@ export default function GovDashboard({
                             <button
                               type="button"
                               className="btn-terra"
-                              style={{ padding: '4px 8px', fontSize: 'calc(0.7rem * var(--text-scale, 1))', background: 'var(--danger)' }}
+                              style={{ padding: '4px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', background: 'var(--danger)' }}
                               onClick={() => {
                                 setConfirmDeleteDriverId(null);
                                 if (onDeleteDriver) onDeleteDriver(drv.id);
@@ -1943,7 +1943,7 @@ export default function GovDashboard({
                           <button
                             type="button"
                             className="btn-soft"
-                            style={{ flex: 1, padding: '6px 8px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+                            style={{ flex: 1, padding: '6px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                             onClick={() => {
                               onSelectRoute(drv.routeId);
                               onSelectBus(`bus-db-${drv.id}`);
@@ -1955,7 +1955,7 @@ export default function GovDashboard({
                           <button
                             type="button"
                             className="btn-soft"
-                            style={{ padding: '6px 9px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+                            style={{ padding: '6px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                             onClick={() => onToggleDriverStatus && onToggleDriverStatus(drv)}
                           >
                             {drv.status === 'active' ? 'Pausar' : 'Activar'}
@@ -2000,10 +2000,10 @@ export default function GovDashboard({
                       >
                         {al.badge}
                       </span>
-                      <span style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.time}</span>
+                      <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.time}</span>
                     </div>
                     <div style={{ fontSize: 'calc(0.83rem * var(--text-scale, 1))', fontWeight: 700 }}>{al.title}</div>
-                    <div style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.detail}</div>
+                    <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>{al.detail}</div>
                   </div>
                 ))
               )}

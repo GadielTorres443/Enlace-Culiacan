@@ -852,7 +852,7 @@ export default function PassengerApp({
         </div>
         <div
           style={{
-            fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
             color: 'var(--ink-muted)',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
@@ -1124,12 +1124,12 @@ export default function PassengerApp({
                                   </span>
                                 </span>
                                 {r.isRemapped && (
-                                  <span className="pill-badge access" style={{ fontSize: 'calc(0.58rem * var(--text-scale, 1))', padding: '2px 6px', flexShrink: 0 }}>
+                                  <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', padding: '2px 6px', flexShrink: 0 }}>
                                     Actualizada
                                   </span>
                                 )}
                                 {activeUnits > 0 && (
-                                  <span style={{ fontSize: 'calc(0.67rem * var(--text-scale, 1))', fontWeight: 800, opacity: 0.85 }}>
+                                  <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, opacity: 0.85 }}>
                                     {activeUnits}
                                   </span>
                                 )}
@@ -1152,7 +1152,7 @@ export default function PassengerApp({
                       <div
                         style={{
                           padding: '12px 10px',
-                          fontSize: 'calc(0.76rem * var(--text-scale, 1))',
+                          fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                           color: 'var(--ink-muted)',
                           textAlign: 'center',
                         }}
@@ -1183,12 +1183,12 @@ export default function PassengerApp({
                                 </span>
                               </span>
                               {r.isRemapped && (
-                                <span className="pill-badge access" style={{ fontSize: 'calc(0.58rem * var(--text-scale, 1))', padding: '2px 6px', flexShrink: 0 }}>
+                                <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', padding: '2px 6px', flexShrink: 0 }}>
                                   Actualizada
                                 </span>
                               )}
                               {activeUnits > 0 && (
-                                <span style={{ fontSize: 'calc(0.67rem * var(--text-scale, 1))', fontWeight: 800, opacity: 0.85 }}>
+                                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, opacity: 0.85 }}>
                                   {activeUnits}
                                 </span>
                               )}
@@ -1216,14 +1216,14 @@ export default function PassengerApp({
                     <Compass size={12} /> Rutas a menos de {nearbyRoutesData.radiusMeters} m de tu ubicación
                   </div>
                   {!hasRealGps ? (
-                    <div style={{ padding: '14px 10px', fontSize: 'calc(0.74rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
+                    <div style={{ padding: '14px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
                       <span>
                         Activa el permiso de ubicación GPS para detectar las rutas que pasan cerca de ti.
                       </span>
                       <button
                         type="button"
                         className="btn-terra"
-                        style={{ padding: '7px 12px', fontSize: 'calc(0.74rem * var(--text-scale, 1))' }}
+                        style={{ padding: '7px 12px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                         onClick={() => onRequestLocation && onRequestLocation()}
                       >
                         <Crosshair size={13} /> Activar mi ubicación
@@ -1250,12 +1250,12 @@ export default function PassengerApp({
                               <strong>{route.name}</strong> <span style={{ opacity: 0.72 }}>({route.code})</span>
                             </span>
                             {route.isRemapped && (
-                              <span className="pill-badge access" style={{ fontSize: 'calc(0.56rem * var(--text-scale, 1))', padding: '2px 5px', flexShrink: 0 }}>
+                              <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', padding: '2px 5px', flexShrink: 0 }}>
                                 Actualizada
                               </span>
                             )}
                           </span>
-                          <span style={{ fontSize: 'calc(0.68rem * var(--text-scale, 1))', fontWeight: 800, whiteSpace: 'nowrap', opacity: 0.85 }}>
+                          <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, whiteSpace: 'nowrap', opacity: 0.85 }}>
                             a {distMeters} m {activeUnits > 0 ? `· ${activeUnits} en ruta` : ''}
                           </span>
                         </button>
@@ -1418,7 +1418,7 @@ export default function PassengerApp({
                               <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {orig.name}
                               </strong>
-                              <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.66rem * var(--text-scale, 1))' }}>{orig.zone}</small>
+                              <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}>{orig.zone}</small>
                             </span>
                             <span className="planner-kind-tag">{orig.kind || 'Lugar'}</span>
                           </button>
@@ -1451,13 +1451,13 @@ export default function PassengerApp({
                         )}
 
                         {geocodingDest && (
-                          <div style={{ padding: '5px 8px', fontSize: 'calc(0.68rem * var(--text-scale, 1))', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                          <div style={{ padding: '5px 8px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', fontWeight: 600 }}>
                             Buscando calles y lugares en Culiacán...
                           </div>
                         )}
 
                         {destinationMatches.length === 0 ? (
-                          <div style={{ padding: '14px 10px', fontSize: 'calc(0.74rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
+                          <div style={{ padding: '14px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
                             Sin coincidencias para "{destQuery}". Pruebe otra colonia/calle o use el botón <strong>Mapa</strong> para señalar el punto exacto.
                           </div>
                         ) : (
@@ -1476,7 +1476,7 @@ export default function PassengerApp({
                                   <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {dest.name}
                                   </strong>
-                                  <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.66rem * var(--text-scale, 1))', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {dest.zone}
                                   </small>
                                 </span>
@@ -1487,7 +1487,7 @@ export default function PassengerApp({
                               <button
                                 type="button"
                                 className="btn-soft"
-                                style={{ width: '100%', marginTop: 4, padding: '6px 10px', fontSize: 'calc(0.71rem * var(--text-scale, 1))' }}
+                                style={{ width: '100%', marginTop: 4, padding: '6px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                                 onClick={() => setForceOnlineDestSearch(true)}
                               >
                                 <Search size={12} /> Buscar más calles y direcciones en línea
@@ -1501,14 +1501,14 @@ export default function PassengerApp({
                         <Crosshair size={15} style={{ flexShrink: 0 }} />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <strong>Falta tu punto de salida</strong>
-                          <div style={{ fontSize: 'calc(0.71rem * var(--text-scale, 1))' }}>
+                          <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}>
                             Activa el permiso de ubicación GPS o toca <strong>«Desde:»</strong> arriba para escribir desde dónde sales.
                           </div>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="btn-terra"
-                              style={{ padding: '6px 10px', fontSize: 'calc(0.72rem * var(--text-scale, 1))' }}
+                              style={{ padding: '6px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                               onClick={() => onRequestLocation && onRequestLocation()}
                             >
                               <Crosshair size={12} /> Activar GPS
@@ -1516,7 +1516,7 @@ export default function PassengerApp({
                             <button
                               type="button"
                               className="btn-soft"
-                              style={{ padding: '6px 10px', fontSize: 'calc(0.72rem * var(--text-scale, 1))' }}
+                              style={{ padding: '6px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                               onClick={() => {
                                 setEditingOrigin(true);
                                 setOriginQuery('');
@@ -1532,7 +1532,7 @@ export default function PassengerApp({
                         <Footprints size={16} style={{ flexShrink: 0 }} />
                         <div>
                           <strong>Te conviene ir caminando</strong>
-                          <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', marginTop: 2 }}>
+                          <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', marginTop: 2 }}>
                             {selectedDest.name} está a solo <strong>{tripPlanResult.walkMeters} m</strong> (~{tripPlanResult.walkMinutes} min a pie).
                           </div>
                         </div>
@@ -1546,7 +1546,7 @@ export default function PassengerApp({
                               ? 'Punto fuera del área de Culiacán'
                               : 'No se pudo trazar el recorrido'}
                           </strong>
-                          <div style={{ fontSize: 'calc(0.71rem * var(--text-scale, 1))', marginTop: 2 }}>
+                          <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', marginTop: 2 }}>
                             {tripPlanResult?.outsideCuliacan
                               ? 'El origen o destino seleccionado está fuera de la zona urbana de Culiacán.'
                               : 'Seleccione un origen y destino válidos dentro de Culiacán.'}
@@ -1659,7 +1659,7 @@ export default function PassengerApp({
               backdropFilter: 'blur(10px)',
               borderRadius: 999,
               padding: '5px 10px',
-              fontSize: 'calc(0.7rem * var(--text-scale, 1))',
+              fontSize: 'calc(0.75rem * var(--text-scale, 1))',
               fontWeight: 800,
               fontFamily: 'inherit',
               cursor: 'pointer',
@@ -1697,7 +1697,7 @@ export default function PassengerApp({
             backdropFilter: 'blur(10px)',
             borderRadius: 999,
             padding: '5px 10px',
-            fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
             fontWeight: 700,
             fontFamily: 'inherit',
             cursor: 'pointer',
@@ -1724,7 +1724,7 @@ export default function PassengerApp({
             <div className="active-trip-card" aria-live="polite">
               <div className="active-trip-head">
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 'calc(0.66rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 800, color: 'var(--terra-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     {activeTrip.transfersCount === 0
                       ? 'Guía directa · Puerta a puerta'
                       : `Guía completa · ${activeTrip.transfersCount} ${
@@ -1735,7 +1735,7 @@ export default function PassengerApp({
                   <div style={{ fontWeight: 800, fontSize: 'calc(0.86rem * var(--text-scale, 1))', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {activeTrip.destName}
                   </div>
-                  <div style={{ fontSize: 'calc(0.67rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 1 }} className="tabular">
+                  <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', marginTop: 1 }} className="tabular">
                     {activeTrip.rideKm} km en bus · {activeTrip.totalWalkMeters} m caminando · Toca un paso para verlo
                   </div>
                 </div>
@@ -1898,7 +1898,7 @@ export default function PassengerApp({
                 <button
                   type="button"
                   className={alightAlertOn ? 'btn-terra' : 'btn-soft'}
-                  style={{ flex: 1, padding: '7px 10px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+                  style={{ flex: 1, padding: '7px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                   onClick={() => setAlightAlertOn((v) => !v)}
                   aria-pressed={alightAlertOn}
                 >
@@ -1908,7 +1908,7 @@ export default function PassengerApp({
                 <button
                   type="button"
                   className="btn-soft"
-                  style={{ padding: '7px 10px', fontSize: 'calc(0.73rem * var(--text-scale, 1))' }}
+                  style={{ padding: '7px 10px', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}
                   onClick={openDestinationPlanner}
                 >
                   Cambiar
@@ -1953,7 +1953,7 @@ export default function PassengerApp({
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
                 style={{
-                  fontSize: 'calc(0.74rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   fontWeight: 800,
                   color: 'var(--ink)',
                   whiteSpace: 'nowrap',
@@ -1964,22 +1964,22 @@ export default function PassengerApp({
                 {gpsSummaryText}
               </div>
               {!hasRealGps && locationPermission === 'denied' && (
-                <div style={{ fontSize: 'calc(0.66rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
                   Permite la ubicación en tu navegador para fijar tu posición y radio de 2 km.
                 </div>
               )}
               {!hasRealGps && locationPermission === 'outside' && (
-                <div style={{ fontSize: 'calc(0.66rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
                   Tu GPS actual está fuera de Culiacán · Mostrando red oficial.
                 </div>
               )}
               {offlineMapState?.status === 'downloading' && (
-                <div style={{ fontSize: 'calc(0.64rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', lineHeight: 1.3 }}>
                   Descargando mapa local de Culiacán ({offlineMapState.percent}%)...
                 </div>
               )}
               {offlineMapState?.status === 'ready' && (
-                <div style={{ fontSize: 'calc(0.64rem * var(--text-scale, 1))', color: 'var(--ok)', fontWeight: 700, lineHeight: 1.3 }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ok)', fontWeight: 700, lineHeight: 1.3 }}>
                   Mapa local de Culiacán guardado
                 </div>
               )}
@@ -1991,12 +1991,12 @@ export default function PassengerApp({
                 hasRealGps
                   ? {
                       padding: '5px 9px',
-                      fontSize: 'calc(0.68rem * var(--text-scale, 1))',
+                      fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
                     }
-                  : { padding: '5px 9px', fontSize: 'calc(0.69rem * var(--text-scale, 1))', whiteSpace: 'nowrap', flexShrink: 0 }
+                  : { padding: '5px 9px', fontSize: 'calc(0.75rem * var(--text-scale, 1))', whiteSpace: 'nowrap', flexShrink: 0 }
               }
               onClick={() => onRequestLocation && onRequestLocation()}
               title={hasRealGps ? 'Centrar mapa en mi ubicación GPS' : 'Permitir acceso a ubicación GPS'}
@@ -2033,11 +2033,11 @@ export default function PassengerApp({
                   <span style={{ fontWeight: 800, fontSize: 'calc(0.84rem * var(--text-scale, 1))', color: 'var(--terra-900)' }}>
                     Red completa de Culiacán ({ROUTES.length} rutas)
                   </span>
-                  <span className="pill-badge ok" style={{ fontSize: 'calc(0.64rem * var(--text-scale, 1))', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  <span className="pill-badge ok" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     Sin unidades
                   </span>
                 </div>
-                <span style={{ color: 'var(--ink-soft)', fontSize: 'calc(0.74rem * var(--text-scale, 1))', lineHeight: 1.4 }}>
+                <span style={{ color: 'var(--ink-soft)', fontSize: 'calc(0.75rem * var(--text-scale, 1))', lineHeight: 1.4 }}>
                   Toca cualquier línea en el mapa o selecciona una ruta para ver camiones en vivo, tiempos de llegada y solicitar rampa.
                 </span>
 
@@ -2045,7 +2045,7 @@ export default function PassengerApp({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                     <span
                       style={{
-                        fontSize: 'calc(0.66rem * var(--text-scale, 1))',
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                         fontWeight: 800,
                         color: 'var(--ink-muted)',
                         textTransform: 'uppercase',
@@ -2062,7 +2062,7 @@ export default function PassengerApp({
                           className="btn-soft"
                           style={{
                             padding: '5px 9px',
-                            fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+                            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                             borderRadius: 999,
                             gap: 5,
                           }}
@@ -2080,7 +2080,7 @@ export default function PassengerApp({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                     <span
                       style={{
-                        fontSize: 'calc(0.66rem * var(--text-scale, 1))',
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                         fontWeight: 800,
                         color: 'var(--access)',
                         textTransform: 'uppercase',
@@ -2097,7 +2097,7 @@ export default function PassengerApp({
                           className="btn-soft"
                           style={{
                             padding: '5px 9px',
-                            fontSize: 'calc(0.72rem * var(--text-scale, 1))',
+                            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                             borderRadius: 999,
                             gap: 5,
                             borderColor: 'var(--access)',
@@ -2172,7 +2172,7 @@ export default function PassengerApp({
           {nextBus ? (
             <div className="eta-hero" aria-live="polite">
               <div>
-                <div style={{ fontSize: 'calc(0.7rem * var(--text-scale, 1))', opacity: 0.85, fontWeight: 700, letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', opacity: 0.85, fontWeight: 700, letterSpacing: '0.04em' }}>
                   PRÓXIMO EN {PASSENGER_RADIUS_KM} KM · {nextBus.unitCode}
                 </div>
                 <div style={{ fontSize: 'calc(0.96rem * var(--text-scale, 1))', fontWeight: 800, marginTop: 2 }}>
@@ -2185,7 +2185,7 @@ export default function PassengerApp({
                       background: 'rgba(255,255,255,0.22)',
                       padding: '3px 8px',
                       borderRadius: 999,
-                      fontSize: 'calc(0.7rem * var(--text-scale, 1))',
+                      fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                       fontWeight: 700,
                     }}
                   >
@@ -2197,7 +2197,7 @@ export default function PassengerApp({
                         background: 'rgba(255,255,255,0.2)',
                         padding: '3px 8px',
                         borderRadius: 999,
-                        fontSize: 'calc(0.7rem * var(--text-scale, 1))',
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                         fontWeight: 700,
                       }}
                     >
@@ -2210,7 +2210,7 @@ export default function PassengerApp({
                         background: 'rgba(255,255,255,0.2)',
                         padding: '3px 8px',
                         borderRadius: 999,
-                        fontSize: 'calc(0.7rem * var(--text-scale, 1))',
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                         fontWeight: 700,
                       }}
                     >
@@ -2223,7 +2223,7 @@ export default function PassengerApp({
                         background: 'rgba(255,255,255,0.16)',
                         padding: '3px 8px',
                         borderRadius: 999,
-                        fontSize: 'calc(0.7rem * var(--text-scale, 1))',
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                         fontWeight: 700,
                       }}
                     >
@@ -2235,7 +2235,7 @@ export default function PassengerApp({
 
               <div style={{ textAlign: 'right' }}>
                 <div className="eta-big-time tabular">{nextBus.eta}</div>
-                <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.88 }}>minutos</div>
+                <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.88 }}>minutos</div>
               </div>
             </div>
           ) : (
@@ -2259,19 +2259,19 @@ export default function PassengerApp({
                     : `No hay unidades en un radio de ${PASSENGER_RADIUS_KM} km`}
                 </span>
                 {activeRoute?.isRemapped && (
-                  <span className="pill-badge access" style={{ fontSize: 'calc(0.6rem * var(--text-scale, 1))', flexShrink: 0 }}>
+                  <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
                     Trazo actualizado
                   </span>
                 )}
               </div>
               {!hasRealGps ? (
-                <span style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.73rem * var(--text-scale, 1))', lineHeight: 1.35 }}>
+                <span style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))', lineHeight: 1.35 }}>
                   Activa tu permiso de ubicación GPS para calcular la distancia real, el radio de {PASSENGER_RADIUS_KM} km y los minutos exactos de llegada.
                 </span>
               ) : closestOutsideBus ? (
                 <div
                   style={{
-                    fontSize: 'calc(0.77rem * var(--text-scale, 1))',
+                    fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                     color: 'var(--ink)',
                     lineHeight: 1.4,
                     display: 'flex',
@@ -2294,7 +2294,7 @@ export default function PassengerApp({
                   </div>
                 </div>
               ) : (
-                <span style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.73rem * var(--text-scale, 1))', lineHeight: 1.35 }}>
+                <span style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))', lineHeight: 1.35 }}>
                   Sin unidades activas en {activeRoute.name} ({activeRoute.code}).
                   {activeRoute.schedule ? ` Horario oficial: ${activeRoute.schedule}.` : ''}
                 </span>
@@ -2310,7 +2310,7 @@ export default function PassengerApp({
                 color: 'var(--ok)',
                 borderRadius: 12,
                 padding: '9px 12px',
-                fontSize: 'calc(0.78rem * var(--text-scale, 1))',
+                fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
@@ -2333,7 +2333,7 @@ export default function PassengerApp({
               borderRadius: 12,
               background: 'var(--terra-50)',
               border: '1px solid var(--glass-border)',
-              fontSize: 'calc(0.76rem * var(--text-scale, 1))',
+              fontSize: 'calc(0.75rem * var(--text-scale, 1))',
             }}
           >
             <span style={{ color: 'var(--ink-soft)', fontWeight: 600 }} className="tabular">

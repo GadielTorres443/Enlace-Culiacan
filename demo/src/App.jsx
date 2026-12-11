@@ -1541,7 +1541,7 @@ export default function App() {
                   <div style={{ fontWeight: 800, fontSize: 'calc(0.95rem * var(--text-scale, 1))', color: 'var(--terra-900)' }}>
                     Panel de Administración
                   </div>
-                  <div style={{ fontSize: 'calc(0.72rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
+                  <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }}>
                     Acceso administrativo · Enlace Culiacán
                   </div>
                 </div>
@@ -1565,7 +1565,7 @@ export default function App() {
                   color: 'var(--ink-soft)',
                   borderRadius: 10,
                   padding: '8px 10px',
-                  fontSize: 'calc(0.76rem * var(--text-scale, 1))',
+                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   marginBottom: 10,
                 }}
               >
@@ -1608,7 +1608,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn-soft"
-                style={{ fontSize: 'calc(0.74rem * var(--text-scale, 1))', padding: '7px 10px' }}
+                style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', padding: '7px 10px' }}
                 onClick={() => {
                   setLoginUser('movilidad@culiacan.gob.mx');
                   setLoginPass('EnlaceCLN2026');
