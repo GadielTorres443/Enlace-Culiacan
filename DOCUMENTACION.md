@@ -220,7 +220,7 @@ flowchart LR
   - Al guardar, el cambio llega por SSE a Pasajero y Chofer y se usa en la detección de desvíos.
 - **Desvíos de ruta** (`RouteDetourDrawer.jsx`): botón **Desvíos (N)** junto a *Remapear ruta*. Sirve para publicar una ruta alterna cuando un tramo está cerrado por una obra o un evento; la ruta normal no se modifica.
   - Asistente de 3 pasos: (1) elegir ruta y sentido y marcar el **tramo cerrado** con 2 clics sobre la línea de la ruta; (2) marcar los puntos del **desvío** (se ajustan a calles reales con `POST /api/routes/snap`; se pueden arrastrar o quitar con clic derecho); (3) escribir el **motivo** y, de forma opcional, la fecha de inicio y de fin (hora local).
-  - El sentido elegido (Ida o Vuelta) se resalta en el mapa con línea llena y el otro queda rayado. El trazo entre cada par de puntos sigue las calles reales (el administrador decide por dónde pasa con sus puntos); mientras se calcula se ve una guía punteada y, si el servicio de calles no responde, se avisa, no se deja una línea recta y se ofrece **Reintentar trazado**.
+  - El sentido elegido (Ida o Vuelta) se resalta en el mapa con línea llena y el otro queda rayado. El trazo entre cada par de puntos sigue las calles reales (el administrador decide por dónde pasa con sus puntos). Por defecto **ignora los sentidos de calle** para dar el camino más directo; la casilla *Respetar el sentido de las calles* usa el ruteo vehicular (puede dar rodeos); mientras se calcula se ve una guía punteada y, si el servicio de calles no responde, se avisa, no se deja una línea recta y se ofrece **Reintentar trazado**.
   - Interruptor **Publicar al guardar**. En la lista se puede **activar / desactivar**, **ver en el mapa** y **eliminar** (con confirmación) cada desvío. Estados: *En vigor*, *Programado*, *Vencido* y *Desactivado*; los vencidos hace más de 7 días ya no se listan.
   - **Pasajero:** ve la ruta normal, el **tramo cerrado en rojo** (pin ✕) y el **desvío en morado rayado** (pin ↪), con un aviso con el motivo y las fechas.
   - **Chofer:** si hay un desvío vigente, ve el aviso antes de iniciar la ruta y, ya en ruta, recibe en tiempo real (SSE) un aviso con tono y voz cuando se crea, cambia o termina un desvío; el aviso queda hasta tocar *Entendido*.
@@ -313,7 +313,7 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | `PATCH` | `/api/events/sub` | No | Cambia el filtro de un cliente SSE y devuelve posiciones compactas activas. |
 | `GET` | `/api/geocode?q=...` | No | Calles, colonias y lugares de Culiacán (Photon + Nominatim, caché 15 min). |
 | `POST` | `/api/trip-details` | No | Caminatas peatonales reales y nombres de cruces/calles. |
-| `POST` | `/api/routes/snap` | No | Ajusta un tramo a calles y avenidas reales (FOSSGIS `routed-car`). |
+| `POST` | `/api/routes/snap` | No | Ajusta un tramo a calles y avenidas reales (FOSSGIS). `profile` opcional: `car` (respeta sentidos de calle, por defecto) o `foot` (los ignora, camino más directo); permite retorno en los puntos intermedios. |
 | `POST` | `/api/auth/login` | No | Inicia sesión administrativa y genera token de 24 h. |
 | `GET` | `/api/auth/me` | Opcional | Verifica la sesión vigente. |
 | `POST` | `/api/auth/logout` | Opcional | Revoca la sesión actual. |

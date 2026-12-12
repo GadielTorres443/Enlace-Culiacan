@@ -1351,6 +1351,9 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      // 'car' respeta los sentidos de las calles; 'foot' los ignora y da el camino más directo
+      const snapProfile = body.profile === 'foot' ? 'foot' : 'car';
+
       const fallbackRes = {
         coords: cleanPoints,
         distanceKm: computePolylineLengthKm(cleanPoints),
@@ -1364,8 +1367,8 @@ const server = http.createServer(async (req, res) => {
           .map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`)
           .join(';');
         const osrmUrl =
-          `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordStr}` +
-          `?overview=full&geometries=geojson`;
+          `https://routing.openstreetmap.de/${snapProfile === 'foot' ? 'routed-foot' : 'routed-car'}/route/v1/driving/${coordStr}` +
+          `?overview=full&geometries=geojson&continue_straight=false`;
         const resOsrm = await fetch(osrmUrl, {
           headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' },
           signal: ctrl.signal,

@@ -5505,6 +5505,8 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   justify-content: center;
   flex-shrink: 0;
 }
+.detour-oneway { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: calc(0.74rem * var(--text-scale, 1)); color: var(--ink-muted); cursor: pointer; }
+.detour-oneway input { margin-top: 2px; flex-shrink: 0; }
 .detour-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .detour-dates .form-field { min-width: 0; }
 .detour-dates .form-field input { min-width: 0; max-width: 100%; box-sizing: border-box; }

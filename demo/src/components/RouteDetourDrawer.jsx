@@ -70,6 +70,7 @@ export default function RouteDetourDrawer({
   const [snapping, setSnapping] = useState(false);
   const [snapOk, setSnapOk] = useState(true);
   const [retryTick, setRetryTick] = useState(0);
+  const [respectOneWay, setRespectOneWay] = useState(false);
   const [reason, setReason] = useState('');
   const [startsLocal, setStartsLocal] = useState('');
   const [endsLocal, setEndsLocal] = useState('');
@@ -169,7 +170,7 @@ export default function RouteDetourDrawer({
     const seq = ++snapSeq.current;
     setSnapping(true);
     api
-      .snapRouteSegment(points, ctrl.signal)
+      .snapRouteSegment(points, ctrl.signal, respectOneWay ? 'car' : 'foot')
       .then((res) =>
         Array.isArray(res?.coords) && res.coords.length >= 2
           ? { coords: res.coords, ok: res.snapped !== false }
@@ -184,7 +185,7 @@ export default function RouteDetourDrawer({
         setSnapping(false);
       });
     return () => ctrl.abort();
-  }, [closed, waypoints, retryTick]);
+  }, [closed, waypoints, retryTick, respectOneWay]);
 
   useEffect(() => () => snapAbort.current?.abort(), []);
 
@@ -552,6 +553,10 @@ export default function RouteDetourDrawer({
                   ? 'Toque en el mapa las calles por donde pasarán los camiones, desde A hasta B. Se traza por vialidades reales.'
                   : `${waypoints.length} ${waypoints.length === 1 ? 'punto' : 'puntos'} · Arrastre un punto para moverlo o toque más para ajustar el trayecto.`}
               </div>
+              <label className="detour-oneway">
+                <input type="checkbox" checked={respectOneWay} onChange={(e) => setRespectOneWay(e.target.checked)} />
+                <span>Respetar el sentido de las calles (puede dar rodeos)</span>
+              </label>
               {!snapping && !snapOk && waypoints.length > 0 && (
                 <button type="button" className="btn-soft" style={{ padding: '6px 10px', ...small, marginTop: 6 }} onClick={() => setRetryTick((n) => n + 1)}>
                   <RefreshCw size={12} /> Reintentar trazado

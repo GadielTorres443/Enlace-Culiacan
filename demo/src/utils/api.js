@@ -439,10 +439,10 @@ export const api = {
     }),
 
   // Route Remapping (Street Snap + SQLite Overrides)
-  snapRouteSegment: (points, signal) =>
+  snapRouteSegment: (points, signal, profile) =>
     apiRequest('/api/routes/snap', {
       method: 'POST',
-      body: JSON.stringify({ points }),
+      body: JSON.stringify(profile ? { points, profile } : { points }),
       signal,
     }),
   saveRouteGeometry: (routeId, payload) =>
