@@ -67,6 +67,7 @@ export default function RouteDetourDrawer({
   const [waypoints, setWaypoints] = useState([]);
   const [detourPath, setDetourPath] = useState([]);
   const [snapping, setSnapping] = useState(false);
+  const [snapOk, setSnapOk] = useState(true);
   const [reason, setReason] = useState('');
   const [startsLocal, setStartsLocal] = useState('');
   const [endsLocal, setEndsLocal] = useState('');
@@ -166,17 +167,31 @@ export default function RouteDetourDrawer({
     setSnapping(true);
     api
       .snapRouteSegment(points, ctrl.signal)
-      .then((res) => (Array.isArray(res?.coords) && res.coords.length >= 2 ? res.coords : points))
-      .catch(() => points)
-      .then((coords) => {
+      .then((res) =>
+        Array.isArray(res?.coords) && res.coords.length >= 2
+          ? { coords: res.coords, ok: res.snapped !== false }
+          : { coords: points, ok: false }
+      )
+      .catch(() => ({ coords: points, ok: false }))
+      .then(({ coords, ok }) => {
         if (ctrl.signal.aborted || snapSeq.current !== seq) return;
         setDetourPath([start, ...coords, end]);
+        setSnapOk(ok);
         setSnapping(false);
       });
     return () => ctrl.abort();
   }, [closed, waypoints]);
 
   useEffect(() => () => snapAbort.current?.abort(), []);
+
+  // Cada punto se pega al trazo ya ajustado a calles (así no queda flotando sobre una cuadra)
+  const shownWaypoints = useMemo(() => {
+    if (detourPath.length < 2) return waypoints;
+    return waypoints.map((pt) => {
+      const proj = projectPointOnRoute(pt, detourPath);
+      return proj.distToRouteKm <= 0.12 ? proj.snappedCoords : pt;
+    });
+  }, [waypoints, detourPath]);
 
   // Lo que el mapa dibuja: el asistente, o la vista previa de un desvío de la lista
   const previewDetour = useMemo(() => detours.find((d) => d.id === previewId) || null, [detours, previewId]);
@@ -187,18 +202,21 @@ export default function RouteDetourDrawer({
         phase,
         closed,
         closedAnchors: closed.length >= 2 ? [closed[0], closed[closed.length - 1]] : clicked,
-        waypoints,
+        direction,
+        // Los puntos se muestran sobre la calle por la que realmente pasa el trazo
+        waypoints: shownWaypoints,
         detourPath,
+        guide: snapping && closed.length >= 2 ? [closed[0], ...waypoints, closed[closed.length - 1]] : [],
         onMapClick: handleMapClick,
         onDragWaypoint: handleDragWaypoint,
         onRemoveWaypoint: handleRemoveWaypoint,
       };
     }
     if (view === 'list' && previewDetour) {
-      return { routeId: previewDetour.routeId, phase: 'preview', closed: previewDetour.closed, closedAnchors: [], waypoints: [], detourPath: previewDetour.detour };
+      return { routeId: previewDetour.routeId, direction: previewDetour.direction, phase: 'preview', closed: previewDetour.closed, closedAnchors: [], waypoints: [], detourPath: previewDetour.detour };
     }
     return null;
-  }, [view, route, phase, closed, clicked, waypoints, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
+  }, [view, route, direction, phase, closed, clicked, shownWaypoints, waypoints, snapping, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
 
   useEffect(() => {
     onEditorChange(editor);
@@ -523,6 +541,8 @@ export default function RouteDetourDrawer({
                   ? 'Primero marque el tramo cerrado.'
                   : snapping
                   ? 'Trazando el desvío por calles y avenidas de Culiacán...'
+                  : !snapOk && waypoints.length > 0
+                  ? 'No se pudo ajustar a calles (sin respuesta del servicio): el desvío quedó en línea recta entre sus puntos. Mueva un punto para reintentar.'
                   : waypoints.length === 0
                   ? 'Toque en el mapa las calles por donde pasarán los camiones, desde A hasta B. Se traza por vialidades reales.'
                   : `${waypoints.length} ${waypoints.length === 1 ? 'punto' : 'puntos'} · Arrastre un punto para moverlo o toque más para ajustar el trayecto.`}

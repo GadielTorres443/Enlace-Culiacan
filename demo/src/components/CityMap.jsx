@@ -65,6 +65,7 @@ export default function CityMap({
   routeEditor = null,
   detours = [],
   detourEditor = null,
+  highlightDirection = null,
   className = 'gov-map-full',
 }) {
   const mapContainerRef = useRef(null);
@@ -216,6 +217,7 @@ export default function CityMap({
   // Draw official GTFS routes (re-runs when selectedRouteId, mini, active editor target, or live routeOverrides version changes)
   const editingRouteId = routeEditor?.routeId || null;
   const focusKey = focusRouteIds ? focusRouteIds.join(',') : null;
+  const highlightDir = highlightDirection === 'vuelta' ? 'vuelta' : 'ida';
   useEffect(() => {
     const layer = routeLayerRef.current;
     if (!layer || !mapRef.current) return;
@@ -239,36 +241,37 @@ export default function CityMap({
       const updatedTag = route.isRemapped ? ' · Trazo actualizado' : '';
 
       if (!showingAll) {
-        L.polyline(idaCoords, {
-          color: '#ffffff',
-          weight: 7.5,
-          opacity: 0.82,
-        }).addTo(layer);
+        // El sentido elegido se resalta (línea llena con borde blanco); el otro va rayado
+        const hasVuelta = vueltaCoords.length > 1;
+        const mainIsVuelta = highlightDir === 'vuelta' && hasVuelta;
+        const mainCoords = mainIsVuelta ? vueltaCoords : idaCoords;
+        const otherCoords = mainIsVuelta ? idaCoords : hasVuelta ? vueltaCoords : [];
+        const tip = (label) => `<strong>${safeName}</strong> (${label})${updatedTag}<br/>${safeZone} · ${safeSched}`;
 
-        L.polyline(idaCoords, {
-          color: route.color,
-          weight: 4.5,
-          opacity: 0.96,
-        })
-          .bindTooltip(
-            `<strong>${safeName}</strong> (Ida)${updatedTag}<br/>${safeZone} · ${safeSched}`,
-            { sticky: true }
-          )
-          .addTo(layer);
-
-        if (vueltaCoords.length > 1) {
-          L.polyline(vueltaCoords, {
+        if (otherCoords.length > 1) {
+          L.polyline(otherCoords, {
             color: route.color,
             weight: 3.4,
             opacity: 0.78,
             dashArray: '8 6',
           })
-            .bindTooltip(
-              `<strong>${safeName}</strong> (Vuelta)${updatedTag}<br/>${safeZone} · ${safeSched}`,
-              { sticky: true }
-            )
+            .bindTooltip(tip(mainIsVuelta ? 'Ida' : 'Vuelta'), { sticky: true })
             .addTo(layer);
         }
+
+        L.polyline(mainCoords, {
+          color: '#ffffff',
+          weight: 7.5,
+          opacity: 0.82,
+        }).addTo(layer);
+
+        L.polyline(mainCoords, {
+          color: route.color,
+          weight: 4.5,
+          opacity: 0.96,
+        })
+          .bindTooltip(tip(mainIsVuelta ? 'Vuelta' : 'Ida'), { sticky: true })
+          .addTo(layer);
 
         route.stops.forEach((stop) => {
           L.circleMarker(stop.coords, {
@@ -337,7 +340,7 @@ export default function CityMap({
       }
     }
     prevRouteIdRef.current = selectedRouteId;
-  }, [selectedRouteId, mini, routesVersion, editingRouteId, focusKey]);
+  }, [selectedRouteId, mini, routesVersion, editingRouteId, focusKey, highlightDir]);
 
   // Desvíos en vigor: el tramo cerrado en rojo y, con una ruta elegida, el trayecto alterno (morado, rayado)
   useEffect(() => {
@@ -392,11 +395,14 @@ export default function CityMap({
     if (!layer || !mapRef.current) return;
     layer.clearLayers();
     if (!detourEditor) return;
-    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], phase = 'closed' } = detourEditor;
+    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], guide = [], phase = 'closed' } = detourEditor;
 
     if (closed.length >= 2) {
       L.polyline(closed, { color: '#ffffff', weight: 9, opacity: 0.95, interactive: false }).addTo(layer);
       L.polyline(closed, { color: '#dc2626', weight: 5.5, opacity: 1, interactive: false }).addTo(layer);
+    }
+    if (guide.length >= 2) {
+      L.polyline(guide, { color: '#7c3aed', weight: 3, opacity: 0.55, dashArray: '2 8', interactive: false }).addTo(layer);
     }
     if (detourPath.length >= 2) {
       L.polyline(detourPath, { color: '#ffffff', weight: 8.5, opacity: 0.9, interactive: false }).addTo(layer);

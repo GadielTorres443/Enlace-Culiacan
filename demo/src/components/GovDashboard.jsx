@@ -869,6 +869,7 @@ export default function GovDashboard({
         routeEditor={activeRouteEditor}
         detours={detours}
         detourEditor={detourEditor}
+        highlightDirection={detourEditor?.direction || null}
         className="gov-map-full"
       />
 
