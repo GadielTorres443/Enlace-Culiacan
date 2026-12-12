@@ -17,6 +17,13 @@ import {
   SHARED_POINT_LABEL,
 } from './db.mjs';
 import { closeDb, describeConnection } from './conexion.mjs';
+import {
+  consumeRegistration,
+  handleRegistro,
+  prepareVerifiedRegistration,
+  purgeRegistrations,
+  verifiedRegistrationRequired,
+} from './registro/rutas.mjs';
 import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -521,7 +528,7 @@ function corsHeaders(req) {
   return {
     ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Driver-Token, X-Driver-Id, X-Device-Id',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Driver-Token, X-Driver-Id, X-Device-Id, X-Registro-Token',
     Vary: 'Origin',
     ...SECURITY_HEADERS,
   };
@@ -938,6 +945,7 @@ setInterval(async () => {
     if (await sweepStaleDrivers()) {
       await broadcastState();
     }
+    await purgeRegistrations();
   } catch (e) {
     console.error('Barrido de unidades inactivas falló:', e.message);
   }
@@ -1534,6 +1542,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 404, { error: 'Formato de exportación no soportado.' });
     }
 
+    // Registro verificado del chofer (correo, SMS, licencia e INE)
+    if (await handleRegistro(req, res, { pathname, readBody, sendJson, checkRateLimit })) return;
+
     // ============================================================
     // DRIVERS CRUD + TELEMETRY + EMERGENCY
     // ============================================================
@@ -1559,6 +1570,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 429, { error: 'Demasiados registros en poco tiempo.' });
       }
       const body = await readBody(req);
+      // Con registro verificado (por defecto) el correo y el teléfono salen de los ya comprobados
+      const verifiedReg = verifiedRegistrationRequired() ? await prepareVerifiedRegistration(req, body) : null;
       const hasStructuredName =
         body.firstName !== undefined ||
         body.paternalSurname !== undefined ||
@@ -1575,10 +1588,11 @@ const server = http.createServer(async (req, res) => {
       const fullName =
         [firstName, paternalSurname, maternalSurname].filter(Boolean).join(' ') ||
         cleanSpace(body.fullName);
-      const phone = String(body.phone || '').trim();
+      const phone = verifiedReg ? verifiedReg.phone : String(body.phone || '').trim();
       const licenseNumber = String(body.licenseNumber || '').trim().toUpperCase();
       const unitCode = String(body.unitCode || '').trim().toUpperCase();
       const plate = String(body.plate || '').trim().toUpperCase();
+      const hasAc = body.hasAc ? 1 : 0;
       const concessionaire =
         String(body.concessionaire || '').trim() || 'Alianza de Transportes Urbanos de Culiacán';
       const routeId = String(body.routeId || '').trim();
@@ -1619,36 +1633,54 @@ const server = http.createServer(async (req, res) => {
       try {
         const nowMs = Date.now();
         const shiftStartMs = initialStatus === 'active' ? nowMs : null;
-        const result = await db
-          .prepare(
-            `INSERT INTO drivers (
-              full_name, first_name, paternal_surname, maternal_surname,
-              phone, license_number, unit_code, plate,
-              concessionaire, route_id, route_code, route_name, accessible,
-              status, lat, lng, signal_status, shift_started_ms, last_gps_at, last_gps_ms, approval
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, app_now(), ?, 'pending')`
-          )
-          .run(
-            fullName,
-            firstName,
-            paternalSurname,
-            maternalSurname,
-            phone,
-            licenseNumber,
-            unitCode,
-            plate,
-            concessionaire,
-            routeId,
-            routeCode,
-            routeName,
-            accessible,
-            initialStatus,
-            lat,
-            lng,
-            initialSignal,
-            shiftStartMs,
-            nowMs
-          );
+        const checkedAt = verifiedReg ? new Date().toISOString() : null;
+        const result = await db.transaction(async (tx) => {
+          const inserted = await tx
+            .prepare(
+              `INSERT INTO drivers (
+                full_name, first_name, paternal_surname, maternal_surname,
+                phone, license_number, unit_code, plate,
+                concessionaire, route_id, route_code, route_name, accessible, has_ac,
+                status, lat, lng, signal_status, shift_started_ms, last_gps_at, last_gps_ms, approval,
+                email, email_verified_at, phone_verified_at, ine_hash, ine_last4,
+                license_check, ine_check, docs_check_mode, docs_checked_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, app_now(), ?, 'pending',
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              fullName,
+              firstName,
+              paternalSurname,
+              maternalSurname,
+              phone,
+              licenseNumber,
+              unitCode,
+              plate,
+              concessionaire,
+              routeId,
+              routeCode,
+              routeName,
+              accessible,
+              hasAc,
+              initialStatus,
+              lat,
+              lng,
+              initialSignal,
+              shiftStartMs,
+              nowMs,
+              verifiedReg ? verifiedReg.email : null,
+              verifiedReg ? verifiedReg.email_verified_at : null,
+              verifiedReg ? verifiedReg.phone_verified_at : null,
+              verifiedReg ? verifiedReg.ine_hash : null,
+              verifiedReg ? verifiedReg.ine_last4 : null,
+              verifiedReg ? verifiedReg.license_check || 'unchecked' : 'unchecked',
+              verifiedReg ? verifiedReg.ine_check || 'unchecked' : 'unchecked',
+              verifiedReg ? verifiedReg.docs_mode : null,
+              checkedAt
+            );
+          if (verifiedReg) await consumeRegistration(tx, verifiedReg.id);
+          return inserted;
+        });
 
         const driverToken = await issueDriverToken(result.lastInsertRowid);
         const createdRow = await db
@@ -1783,6 +1815,19 @@ const server = http.createServer(async (req, res) => {
       const routeName = String(body.routeName ?? matchedRoute?.name ?? existing.route_name).trim();
       const accessible =
         typeof body.accessible === 'boolean' ? (body.accessible ? 1 : 0) : existing.accessible;
+      const hasAc = typeof body.hasAc === 'boolean' ? (body.hasAc ? 1 : 0) : existing.has_ac;
+      // Teléfono, correo y licencia verificados solo los cambia el Centro de Movilidad
+      if (auth.role !== 'gov') {
+        const lockedChange =
+          (existing.phone_verified_at && phone !== existing.phone) ||
+          (existing.license_check !== 'unchecked' && licenseNumber !== existing.license_number);
+        if (lockedChange) {
+          return sendJson(req, res, 403, {
+            error: 'El teléfono y la licencia están verificados. Para cambiarlos comunícate con el Centro de Movilidad.',
+            code: 'VERIFIED_FIELD_LOCKED',
+          });
+        }
+      }
       const clearRamp = !accessible && Boolean(existing.ramp_requested);
       let nextOffRoute = existing.off_route ? 1 : 0;
       if (routeId !== existing.route_id) {
@@ -1815,7 +1860,7 @@ const server = http.createServer(async (req, res) => {
           `UPDATE drivers
            SET full_name = ?, first_name = ?, paternal_surname = ?, maternal_surname = ?,
                phone = ?, license_number = ?, unit_code = ?, plate = ?,
-               concessionaire = ?, route_id = ?, route_code = ?, route_name = ?, accessible = ?,
+               concessionaire = ?, route_id = ?, route_code = ?, route_name = ?, accessible = ?, has_ac = ?,
                off_route = ?,
                ramp_requested = CASE WHEN ? = 1 THEN 0 ELSE ramp_requested END,
                ramp_stop_name = CASE WHEN ? = 1 THEN NULL ELSE ramp_stop_name END,
@@ -1836,6 +1881,7 @@ const server = http.createServer(async (req, res) => {
           routeCode,
           routeName,
           accessible,
+          hasAc,
           nextOffRoute,
           clearRamp ? 1 : 0,
           clearRamp ? 1 : 0,
@@ -1860,10 +1906,26 @@ const server = http.createServer(async (req, res) => {
         `${driver.unitCode} actualizó datos de operación`,
         `Operador: ${driver.firstName} · Placas ${driver.plate}${
           driver.accessible ? ' · ♿ Con rampa' : ''
-        }`
+        }${driver.hasAc ? ' · ❄ Aire' : ''}`
       );
       broadcastPatch({ driver, alert });
       return sendJson(req, res, 200, { driver, alert });
+    }
+
+    // Aire acondicionado de la unidad: se cambia en cualquier momento, también en servicio
+    const acMatch = pathname.match(/^\/api\/drivers\/(\d+)\/ac$/);
+    if (req.method === 'PATCH' && acMatch) {
+      const id = Number(acMatch[1]);
+      const auth = await requireDriverOrGov(req, res, url, id);
+      if (!auth) return;
+      const body = await readBody(req);
+      if (typeof body.hasAc !== 'boolean') {
+        return sendJson(req, res, 400, { error: 'Indique si la unidad tiene aire acondicionado.' });
+      }
+      await db.prepare('UPDATE drivers SET has_ac = ? WHERE id = ?').run(body.hasAc ? 1 : 0, id);
+      const driver = formatDriverRow(await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id));
+      broadcastPatch({ driver });
+      return sendJson(req, res, 200, { driver });
     }
 
     // Real GPS telemetry update + server-side detour & bunching checks + history sampling
@@ -2682,8 +2744,10 @@ const server = http.createServer(async (req, res) => {
       console.error('[API Error]', err);
     }
     // Los errores internos (SQL, red) no se muestran al cliente; quedan en el registro del servidor
+    const known = Number.isInteger(err?.statusCode);
     return sendJson(req, res, statusCode, {
-      error: statusCode >= 500 ? 'Error interno del servidor' : err.message || 'Solicitud no válida',
+      error: statusCode >= 500 && !known ? 'Error interno del servidor' : err.message || 'Solicitud no válida',
+      ...(known && err.code ? { code: err.code, ...(err.extra || {}) } : {}),
     });
   }
 });

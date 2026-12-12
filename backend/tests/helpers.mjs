@@ -42,6 +42,12 @@ export async function startServer(extraEnv = {}) {
       ...process.env,
       PORT: String(port),
       DATABASE_URL: dbUrl,
+      // Las pruebas generales registran choferes directo; el registro verificado se prueba aparte
+      REGISTRO_VERIFICADO: '0',
+      EMAIL_MODE: 'consola',
+      SMS_MODE: 'consola',
+      GOV_VERIFY_MODE: 'simulado',
+      NODE_ENV: 'test',
       ...extraEnv,
       GOV_USER,
       GOV_PASS,

@@ -55,6 +55,17 @@ export function formatDriverRow(row) {
     routeCode: row.route_code,
     routeName: row.route_name,
     accessible: Boolean(row.accessible),
+    // Aire acondicionado: dato público de la unidad (lo edita el operador en cualquier momento)
+    hasAc: Boolean(row.has_ac),
+    // Contacto y validación de documentos: solo operador y administración
+    email: row.email || null,
+    emailVerified: Boolean(row.email_verified_at),
+    phoneVerified: Boolean(row.phone_verified_at),
+    ineLast4: row.ine_last4 || null,
+    licenseCheck: row.license_check || 'unchecked',
+    ineCheck: row.ine_check || 'unchecked',
+    docsCheckMode: row.docs_check_mode || null,
+    docsCheckedAt: row.docs_checked_at || null,
     status: row.status,
     approval: row.approval || 'approved',
     lat: row.lat !== null && row.lat !== undefined ? Number(row.lat) : null,
@@ -91,6 +102,14 @@ export const PRIVATE_DRIVER_FIELDS = [
   'phone',
   'licenseNumber',
   'createdAt',
+  'email',
+  'emailVerified',
+  'phoneVerified',
+  'ineLast4',
+  'licenseCheck',
+  'ineCheck',
+  'docsCheckMode',
+  'docsCheckedAt',
 ];
 
 export function toPublicDriver(driver) {
