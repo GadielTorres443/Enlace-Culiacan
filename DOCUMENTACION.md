@@ -52,8 +52,8 @@ npm start                          # sirve frontend + API en http://localhost:40
 | **Frontend** | React 18.3 + Vite 6 | SPA con *code-splitting* (`GovDashboard` se carga bajo demanda) y diseño adaptable (escritorio, tablet y móvil). |
 | **Mapas** | Leaflet 1.9 | Tres capas: **Urbano** (Esri World Street Map), **Calles** (OpenStreetMap) y **Satélite** (Esri World Imagery). |
 | **Iconografía** | Lucide React | Íconos vectoriales accesibles. |
-| **Backend** | Node.js nativo (`node:http`, `node:zlib`, `node:crypto`) | Sin dependencias externas en el servidor; sirve API REST, SSE en tiempo real y el frontend compilado (`demo/dist`). |
-| **Base de datos** | SQLite nativo (`node:sqlite`, modo WAL) | Archivo `backend/enlace_culiacan.db` con migraciones automáticas de esquema. |
+| **Backend** | Node.js (`node:http`, `node:zlib`, `node:crypto`) + `pg` y `nodemailer` | Sirve API REST, SSE en tiempo real y el frontend compilado (`demo/dist`). |
+| **Base de datos** | PostgreSQL (externa a la app, `DATABASE_URL`) | Migraciones SQL versionadas en `backend/migrations/`, aplicadas al arrancar. |
 | **Servicios externos** | FOSSGIS OSM (`routed-foot`, `routed-car`), Photon y Nominatim | Caminata peatonal real, ajuste de trazos a calles y geocodificación acotada a Culiacán. |
 | **PWA / Offline** | Service Worker (`sw.js`) + `manifest.webmanifest` | Instalable en móvil; caché de recursos, fuentes y hasta **450 mosaicos** de mapa. |
 
@@ -68,9 +68,13 @@ FastCuliacan/
 ├── Resumen_Ejecutivo_Enlace_Culiacan.pdf  # Resumen de 1 página para presentar a Gobierno
 ├── backend/
 │   ├── package.json                 # Configuración ESM y script `npm start`
-│   ├── db.mjs                       # Conexión SQLite (WAL), creación/migración de tablas y formateadores de filas
+│   ├── conexion.mjs                 # Pool PostgreSQL, API `db.prepare().get/all/run` asíncrona y migraciones
+│   ├── db.mjs                       # Arranque de la conexión y formateadores de filas
+│   ├── migrations/                  # Migraciones SQL versionadas (0001 esquema, 0002 registro verificado y aire)
+│   ├── registro/                    # Registro verificado: códigos, canales correo/SMS, adaptadores de licencia/INE, rutas
+│   ├── respaldar.mjs, restaurar.mjs, migrar-sqlite.mjs, volcado.mjs  # Respaldo, restauración y migración desde SQLite
+│   ├── tests/                       # Pruebas (`npm test`, PostgreSQL desechable)
 │   ├── server.mjs                   # Servidor HTTP unificado: API REST, SSE por deltas, compresión Brotli/Gzip y estáticos
-│   └── enlace_culiacan.db           # Base de datos SQLite (se crea sola al primer arranque)
 └── demo/
     ├── index.html                   # HTML base, metadatos PWA y carga de la fuente Plus Jakarta Sans
     ├── package.json                 # Dependencias y scripts de Vite (`dev`, `build`, `preview`)
@@ -124,7 +128,7 @@ flowchart LR
   P["App del Pasajero"] -- "SSE + REST" --> S["server.mjs (puerto 4000)"]
   C["App del Chofer"] -- "GPS, alertas, SOS" --> S
   A["Panel de Administración"] -- "REST autenticado + SSE" --> S
-  S <--> DB[("SQLite (WAL)")]
+  S <--> DB[("PostgreSQL")]
   S -- "calles y caminata" --> X["FOSSGIS · Photon · Nominatim"]
 ```
 
@@ -177,7 +181,8 @@ flowchart LR
 ### 5.3 App del Chofer / Operador (`DriverApp.jsx`)
 
 #### Registro, recuperación y edición
-- **Nuevo registro:** formulario sin datos de relleno con **Nombre(s)**, **Apellido paterno** y **Apellido materno**, teléfono (mín. 7 dígitos), licencia estatal, número económico, placas, **ruta oficial asignada (A–Z)**, concesionario/alianza e interruptor de **Rampa de accesibilidad ♿**.
+- **Nuevo registro verificado (asistente de 5 pasos):** Contacto → código por correo → código por SMS → licencia e INE → unidad (incluye **aire acondicionado ❄**, por defecto el último elegido). Con `REGISTRO_VERIFICADO=0` se usa el formulario clásico:
+- **Formulario clásico:** sin datos de relleno con **Nombre(s)**, **Apellido paterno** y **Apellido materno**, teléfono (mín. 7 dígitos), licencia estatal, número económico, placas, **ruta oficial asignada (A–Z)**, concesionario/alianza e interruptor de **Rampa de accesibilidad ♿**. El interruptor de **Aire acondicionado ❄** se puede cambiar en cualquier momento (en espera y durante el turno) y se muestra al pasajero y en el panel.
 - **Ya estoy registrado:** recupera el perfil con **licencia estatal** o **número económico** (con verificación obligatoria de los últimos 4 dígitos del teléfono) sin duplicar registros.
 - **Menú `⋮` en espera:** *Editar datos / unidad*, *Registrar nuevo operador* o *Cambiar de operador*.
 
@@ -292,7 +297,7 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 
 | Método | Ruta | Auth Admin | Descripción |
 |---|---|---|---|
-| `GET` | `/api/health` | No | Estado del servidor, versión de SQLite, clientes SSE y conteos de tablas. |
+| `GET` | `/api/health` | No | Estado del servidor, base de datos, clientes SSE y conteos de tablas. |
 | `GET` | `/api/state` | No | Instantánea: `drivers`, `hotspots`, últimas 50 `alerts` y `routeOverrides`. |
 | `GET` | `/api/events` | No | Flujo SSE (`?cid=&scope=all\|filtered&routes=&driverId=`). Emite `state`, `loc` y `patch`. |
 | `PATCH` | `/api/events/sub` | No | Cambia el filtro de un cliente SSE y devuelve posiciones compactas activas. |
@@ -307,7 +312,10 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | `DELETE` | `/api/routes/:id/geometry` | **Sí** | Restaura la geometría GTFS original de la ruta. |
 | `GET` | `/api/drivers` | **Sí** | Lista completa del padrón de operadores (con datos personales). |
 | `GET` | `/api/drivers/:id/profile` | Chofer o Admin | Perfil completo de un operador. |
-| `POST` | `/api/drivers` | No | Registra un operador (valida nombre, teléfono ≥ 7 dígitos, licencia/unidad únicas y coordenadas) y devuelve su `driverToken`. |
+| `GET` | `/api/registro/config` | No | Indica si el registro verificado está activo y el modo de verificación (simulado/real). |
+| `POST` | `/api/registro/iniciar` · `/verificar` · `/reenviar` · `/documentos` | No (encabezado `X-Registro-Token`) | Pasos del registro: envía y valida códigos de correo y SMS (expiran, intentos y reenvíos limitados) y valida licencia e INE mediante el adaptador configurado. |
+| `POST` | `/api/drivers` | No | Registra un operador (con registro verificado completo cuando está activo; valida licencia/unidad únicas) y devuelve su `driverToken`. Queda pendiente de aprobación. |
+| `PATCH` | `/api/drivers/:id/ac` | Chofer o Admin | Activa o desactiva el aire acondicionado de la unidad. |
 | `POST` | `/api/drivers/recover` | No | Recupera perfil por licencia o número económico **más** los últimos 4 dígitos del teléfono; emite un `driverToken` nuevo y desvincula el dispositivo anterior. |
 | `PATCH` | `/api/drivers/:id` | Chofer o Admin | Actualiza datos personales, unidad, placas, ruta o accesibilidad. |
 | `PATCH` | `/api/drivers/:id/location` | Chofer o Admin | Recibe GPS, calcula rumbo, detecta desvío (> 350 m) y empalmes (< 450 m), guarda historial cada 25 s y emite `loc`. Soporta `?compact=1`. |
@@ -326,16 +334,20 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 
 ---
 
-## 9. Base de datos SQLite
+## 9. Base de datos PostgreSQL
 
-`backend/enlace_culiacan.db` opera en modo **WAL** y aplica migraciones `ALTER TABLE` al arrancar sin perder datos:
+La app se conecta a un servidor PostgreSQL con `DATABASE_URL` (por defecto el local de `npm run bd:local`). Para cambiar de servidor solo se cambia esa variable; ver [INSTALACION.md](INSTALACION.md). El esquema vive en `backend/migrations/*.sql` (control en la tabla `schema_migrations` con checksum) y se aplica solo al arrancar.
 
-1. **`drivers`:** padrón y estado en vivo (nombre separado, teléfono, `license_number` y `unit_code` únicos, placa, concesionario, ruta, accesibilidad, estado, posición, rumbo, velocidad, sentido, señal, desvío, emergencia, rampa solicitada, turno, `ramps_assisted` y `driver_token_hash`, el SHA-256 del token del dispositivo del operador).
-2. **`strategic_stops`:** propuestas ciudadanas (mapa de calor) y paradas oficiales (`route_ids` en JSON, espera, hora pico, estado).
-3. **`alerts`:** bitácora cronológica de incidencias (`type`, `badge`, `title`, `detail`, `time_label`, `created_at`).
-4. **`gps_history`:** trazas GPS muestreadas cada ≥ 25 s, usadas para el kilometraje exacto del turno.
-5. **`gov_sessions`:** sesiones del Panel de Administración (`token`, `username`, `display_name`, `role`, `expires_at_ms`).
-6. **`route_overrides`:** trazos remapeados (`route_id`, `ida_json`, `vuelta_json`, `waypoints_json`, `km_ida`, `updated_by`, `updated_at`); el catálogo GTFS base permanece intacto.
+1. **`drivers`:** padrón y estado en vivo (nombre separado, teléfono, `license_number` y `unit_code` únicos, placa, concesionario, ruta, accesibilidad, `has_ac`, estado, posición, turno, `driver_token_hash`) y datos de verificación: `email`, `email_verified_at`, `phone_verified_at`, `ine_hash` (solo huella) y `ine_last4`, `license_check`, `ine_check`, `docs_check_mode` (simulado/real) y `docs_checked_at`.
+2. **`strategic_stops`:** propuestas ciudadanas y paradas oficiales.
+3. **`alerts`:** bitácora de incidencias.
+4. **`gps_history`:** trazas GPS (≥ 25 s), con borrado en cascada al dar de baja al operador.
+5. **`gov_sessions`:** sesiones del Panel de Administración.
+6. **`route_overrides`:** trazos remapeados.
+7. **`driver_registrations`:** registros en curso (huellas de códigos, intentos, reenvíos, caducidad); se purgan solas.
+8. **`app_secrets`:** clave interna generada si no se define `APP_SECRET`.
+
+**Verificación de licencia e INE:** hoy opera el adaptador `simulado` (marcado «no oficial» en la interfaz). Para conectar el servicio real de gobierno: `GOV_VERIFY_MODE=http` más `LICENCIA_API_URL/KEY` e `INE_API_URL/KEY`, ajustando el contrato en `backend/registro/verificacion.mjs`. Correo y SMS usan adaptadores SMTP y Twilio (`backend/registro/canales.mjs`).
 
 ---
 
@@ -359,7 +371,7 @@ Para restablecer la apariencia, borra estas claves desde las herramientas del na
 
 ## 11. Instalación y ejecución
 
-**Requisitos:** Node.js **v22.5 o superior** (soporte de `node:sqlite`; recomendado v24+).
+**Requisitos:** Node.js **v22.13 o superior** y un servidor PostgreSQL (el local se levanta con `npm run bd:local`). Ver [INSTALACION.md](INSTALACION.md).
 
 ### 1. Instalar dependencias del frontend (una sola vez)
 ```powershell
@@ -376,7 +388,7 @@ Abrir `http://localhost:4000/`. Después de cambiar código del frontend hay que
 ### 3. Desarrollo con recarga en caliente
 En dos terminales:
 ```powershell
-# Terminal 1: API + SQLite
+# Terminal 1: API (requiere PostgreSQL: npm run bd:local)
 node backend/server.mjs
 
 # Terminal 2: Vite con proxy /api -> :4000
@@ -398,7 +410,7 @@ La URL `*.trycloudflare.com` aparece en la salida; cambia en cada ejecución y d
 | `GOV_USER` | `movilidad@culiacan.gob.mx` | Correo de acceso al Panel de Administración. |
 | `GOV_PASS` | `EnlaceCLN2026` | Contraseña de acceso (**credencial de evaluación**; cámbiala antes de cualquier uso real). |
 | `CORS_ORIGIN` | Automático según host/localhost | Restringe el origen CORS permitido en producción. |
-| `DB_PATH`, `BACKUP_DIR`, `TRUST_PROXY`, `VITE_API_BASE` | Ver `.env.example` | Instalación, respaldos y migración: ver [INSTALACION.md](INSTALACION.md). |
+| `DATABASE_URL`, `BACKUP_DIR`, `APP_SECRET`, `EMAIL_MODE`, `SMS_MODE`, `GOV_VERIFY_MODE`, `TRUST_PROXY`, `VITE_API_BASE` | Ver `.env.example` | Instalación, respaldos y migración: ver [INSTALACION.md](INSTALACION.md). |
 
 Ejemplo: `$env:GOV_PASS = 'UnaClaveSegura'; node backend/server.mjs`
 
@@ -424,7 +436,8 @@ Antes de presentar: ejecuta `npm --prefix demo run build`, enciende el servidor,
 - La API pública (sin token) no expone acciones administrativas: escritura de paradas, remapeo, borrado de operadores y exportaciones exigen sesión.
 - El GPS del chofer solo se transmite mientras la jornada está activa.
 - El túnel de Cloudflare expone toda la aplicación a internet; apágalo cuando no se necesite.
-- No subas `backend/enlace_culiacan.db` a repositorios públicos: contiene datos de operadores.
+- No subas `.env` ni respaldos de la base a repositorios: contienen credenciales y datos de operadores.
+- En producción define `NODE_ENV=production` (los códigos de verificación nunca se imprimen) y configura SMTP/SMS reales.
 
 ### Problemas frecuentes
 | Síntoma | Causa probable | Solución |
@@ -436,4 +449,4 @@ Antes de presentar: ejecuta `npm --prefix demo run build`, enciende el servidor,
 | `Alto contraste` ignora los temas | Es intencional: prioriza la legibilidad AAA. | Desactívalo en **Accesibilidad** para volver al tema. |
 | El pasajero no ve su ubicación | Permiso de GPS bloqueado o ubicación fuera de Culiacán. | Permite la ubicación en el navegador y toca **Centrar / Activar GPS**. |
 | «Sin señal GPS» en una unidad | Sin reportes por más de 5 min (a los 15 min se desconecta sola). | Verifica la conexión del chofer y que la jornada siga activa. |
-| `node:sqlite` no existe | Node.js anterior a 22.5. | Actualiza Node.js. |
+| `ECONNREFUSED` al arrancar | PostgreSQL no está encendido. | Ejecuta `npm run bd:local` (o usa `backend\iniciar.bat`). |
