@@ -105,7 +105,9 @@ export function listMigrations() {
     .sort()
     .map((file) => {
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-      return { version: file.slice(0, 4), file, sql, checksum: crypto.createHash('sha256').update(sql).digest('hex') };
+      // La huella ignora el tipo de salto de línea: el mismo archivo en Windows (CRLF) y Linux (LF) es la misma migración
+      const hash = (text) => crypto.createHash('sha256').update(text).digest('hex');
+      return { version: file.slice(0, 4), file, sql, checksum: hash(sql.replace(/\r\n/g, '\n')), rawChecksum: hash(sql) };
     });
 }
 
@@ -120,7 +122,8 @@ export async function migrate({ quiet = false } = {}) {
     const done = [];
     for (const m of listMigrations()) {
       if (applied.has(m.version)) {
-        if (applied.get(m.version) !== m.checksum) {
+        // Las bases creadas antes guardaron la huella con los saltos de línea originales
+        if (applied.get(m.version) !== m.checksum && applied.get(m.version) !== m.rawChecksum) {
           throw new Error(`La migración ${m.file} cambió después de aplicarse. Crea una migración nueva en lugar de editarla.`);
         }
         continue;

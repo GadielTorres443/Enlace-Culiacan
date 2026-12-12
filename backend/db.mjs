@@ -118,6 +118,13 @@ export function toPublicDriver(driver) {
   for (const key of PRIVATE_DRIVER_FIELDS) delete publicDriver[key];
   // La ubicación del pasajero que pide rampa solo la reciben su chofer y el panel de administración
   delete publicDriver.rampCoords;
+  // Fuera de turno la posición es personal del chofer: no se publica
+  if (publicDriver.status !== 'active') {
+    publicDriver.lat = null;
+    publicDriver.lng = null;
+    publicDriver.heading = null;
+    publicDriver.speedKmh = null;
+  }
   return publicDriver;
 }
 

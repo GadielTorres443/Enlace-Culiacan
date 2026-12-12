@@ -4,3 +4,8 @@ data
 .env
 .git
 *.db*
+_respaldo*
+_respaldos_bd
+_auditoria_visual
+*.movido
+*.log

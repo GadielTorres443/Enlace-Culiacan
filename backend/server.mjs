@@ -593,6 +593,15 @@ function computePolylineLengthKm(coords = []) {
   return Number(total.toFixed(1));
 }
 
+// Recorta y limpia un texto libre que llega de un cliente (sin saltos ni caracteres de control)
+function cleanText(value, max) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
 function safeDecodeParam(raw) {
   try {
     return decodeURIComponent(raw);
@@ -662,21 +671,21 @@ function getClientIp(req) {
 function checkRateLimit(req, bucketName, maxRequests, windowMs) {
   const key = `${bucketName}:${getClientIp(req)}`;
   const now = Date.now();
-  // Periodically prune expired keys to avoid unbounded map growth
+  // Se limpian las llaves vencidas según SU ventana (un límite de 1 hora no puede olvidarse a los 2 minutos)
   if (rateLimitBuckets.size > 500) {
-    for (const [k, timestamps] of rateLimitBuckets.entries()) {
-      const fresh = timestamps.filter((ts) => now - ts < 120000);
+    for (const [k, entry] of rateLimitBuckets.entries()) {
+      const fresh = entry.list.filter((ts) => now - ts < entry.windowMs);
       if (fresh.length === 0) rateLimitBuckets.delete(k);
-      else rateLimitBuckets.set(k, fresh);
+      else rateLimitBuckets.set(k, { list: fresh, windowMs: entry.windowMs });
     }
   }
-  const list = (rateLimitBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+  const list = (rateLimitBuckets.get(key)?.list || []).filter((ts) => now - ts < windowMs);
   if (list.length >= maxRequests) {
-    rateLimitBuckets.set(key, list);
+    rateLimitBuckets.set(key, { list, windowMs });
     return false;
   }
   list.push(now);
-  rateLimitBuckets.set(key, list);
+  rateLimitBuckets.set(key, { list, windowMs });
   return true;
 }
 
@@ -867,13 +876,26 @@ function parseSseSub(rawParams = {}) {
   const routesRaw = Array.isArray(rawParams.routes)
     ? rawParams.routes
     : String(rawParams.routes || '').split(',');
-  const routes = new Set(routesRaw.map((r) => String(r || '').trim()).filter(Boolean));
+  const routes = new Set(
+    routesRaw
+      .slice(0, 60)
+      .map((r) => String(r || '').trim().slice(0, 64))
+      .filter(Boolean)
+  );
   const rawDrv = rawParams.driverId;
   const driverId =
     rawDrv !== undefined && rawDrv !== null && rawDrv !== '' && Number.isFinite(Number(rawDrv))
       ? Number(rawDrv)
       : null;
   return { cid, scope, routes, driverId };
+}
+
+// Un cliente anónimo puede inventar identificadores: la memoria de suscripciones tiene tope
+const SSE_SUBS_MAX = 3000;
+function rememberSseSub(sub) {
+  sseSubsByCid.delete(sub.cid);
+  sseSubsByCid.set(sub.cid, { sub, ts: Date.now() });
+  while (sseSubsByCid.size > SSE_SUBS_MAX) sseSubsByCid.delete(sseSubsByCid.keys().next().value);
 }
 
 function clientWantsDriverLoc(sub, routeId, driverId) {
@@ -1032,7 +1054,9 @@ async function requireDriverOrGov(req, res, url, driverId) {
 }
 
 function escapeCsvCell(val) {
-  const str = String(val ?? '');
+  let str = String(val ?? '');
+  // Un aviso público podría empezar con "=" y ejecutarse como fórmula al abrir el CSV en Excel
+  if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str) && !/^-?\d+(\.\d+)?$/.test(str)) str = `'${str}`;
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -1139,9 +1163,7 @@ const server = http.createServer(async (req, res) => {
       // Preserve latest PATCH /api/events/sub filter across browser EventSource auto-reconnects or mount races!
       const savedEntry = parsedSub.cid ? sseSubsByCid.get(parsedSub.cid) : null;
       const sub = savedEntry ? savedEntry.sub : parsedSub;
-      if (sub.cid && !savedEntry) {
-        sseSubsByCid.set(sub.cid, { sub, ts: Date.now() });
-      }
+      if (sub.cid && !savedEntry) rememberSseSub(sub);
 
       // Tope de conexiones SSE (total y por IP) para evitar agotar sockets
       const sseIp = getClientIp(req);
@@ -1176,7 +1198,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const nextSub = parseSseSub(body);
       if (nextSub.cid) {
-        sseSubsByCid.set(nextSub.cid, { sub: nextSub, ts: Date.now() });
+        rememberSseSub(nextSub);
         for (const [clientRes, prevSub] of sseClients.entries()) {
           if (prevSub.cid === nextSub.cid) {
             sseClients.set(clientRes, nextSub);
@@ -1745,8 +1767,8 @@ const server = http.createServer(async (req, res) => {
         body.firstName !== undefined ||
         body.paternalSurname !== undefined ||
         body.maternalSurname !== undefined;
-      const cleanSpace = (v) => String(v || '').trim().replace(/\s+/g, ' ');
-      const parsedFallback = splitLegacyFullName(body.fullName);
+      const cleanSpace = (v) => cleanText(v, 80);
+      const parsedFallback = splitLegacyFullName(cleanSpace(body.fullName));
       const firstName = hasStructuredName ? cleanSpace(body.firstName) : parsedFallback.firstName;
       const paternalSurname = hasStructuredName
         ? cleanSpace(body.paternalSurname)
@@ -1757,17 +1779,18 @@ const server = http.createServer(async (req, res) => {
       const fullName =
         [firstName, paternalSurname, maternalSurname].filter(Boolean).join(' ') ||
         cleanSpace(body.fullName);
-      const phone = verifiedReg ? verifiedReg.phone : String(body.phone || '').trim();
-      const licenseNumber = String(body.licenseNumber || '').trim().toUpperCase();
-      const unitCode = String(body.unitCode || '').trim().toUpperCase();
-      const plate = String(body.plate || '').trim().toUpperCase();
+      const phone = verifiedReg ? verifiedReg.phone : cleanText(body.phone, 20);
+      const licenseNumber = cleanText(body.licenseNumber, 30).toUpperCase();
+      const unitCode = cleanText(body.unitCode, 20).toUpperCase();
+      const plate = cleanText(body.plate, 15).toUpperCase();
       const hasAc = body.hasAc ? 1 : 0;
       const concessionaire =
-        String(body.concessionaire || '').trim() || 'Alianza de Transportes Urbanos de Culiacán';
-      const routeId = String(body.routeId || '').trim();
+        cleanText(body.concessionaire, 80) || 'Alianza de Transportes Urbanos de Culiacán';
+      const routeId = cleanText(body.routeId, 64);
       const matchedRoute = ROUTES_BY_ID.get(routeId);
-      const routeCode = String(body.routeCode || matchedRoute?.code || '').trim();
-      const routeName = String(body.routeName || matchedRoute?.name || '').trim();
+      // El código y el nombre de la ruta salen del catálogo oficial, no de lo que mande el cliente
+      const routeCode = matchedRoute?.code || '';
+      const routeName = matchedRoute?.name || '';
       const accessible = body.accessible ? 1 : 0;
       // Nadie entra en ruta al registrarse: primero lo aprueba el administrador
       const initialStatus = 'offline';
@@ -1793,6 +1816,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, {
           error: 'Ingrese un teléfono de contacto válido (mínimo 7 dígitos).',
         });
+      }
+      if (!matchedRoute) {
+        return sendJson(req, res, 400, { error: 'Seleccione una ruta oficial válida.' });
       }
 
       if (req.headers['x-device-id'] && !checkDeviceLimit(req, 'register', 5, 3600000)) {
@@ -1919,7 +1945,11 @@ const server = http.createServer(async (req, res) => {
           count,
           lockedUntil: count >= RECOVER_MAX_FAILS ? Date.now() + RECOVER_LOCK_MS : 0,
         });
-        if (recoverFailures.size > 2000) recoverFailures.delete(recoverFailures.keys().next().value);
+        if (recoverFailures.size > 2000) {
+          const nowMs = Date.now();
+          const stale = [...recoverFailures.entries()].find(([, v]) => v.lockedUntil <= nowMs);
+          recoverFailures.delete(stale ? stale[0] : recoverFailures.keys().next().value);
+        }
         return sendJson(req, res, 401, {
           error: 'Los datos no coinciden con ningún operador registrado.',
         });
@@ -1940,7 +1970,7 @@ const server = http.createServer(async (req, res) => {
       const existing = auth.row;
 
       const body = await readBody(req);
-      const cleanSpace = (v) => String(v || '').trim().replace(/\s+/g, ' ');
+      const cleanSpace = (v) => cleanText(v, 80);
       const existingFormatted = formatDriverRow(existing);
       const hasStructuredName =
         body.firstName !== undefined ||
@@ -1969,19 +1999,20 @@ const server = http.createServer(async (req, res) => {
         [firstName, paternalSurname, maternalSurname].filter(Boolean).join(' ') ||
         cleanSpace(body.fullName ?? existing.full_name);
 
-      const phone = String(body.phone ?? existing.phone).trim();
-      const licenseNumber = String(body.licenseNumber ?? existing.license_number)
-        .trim()
-        .toUpperCase();
-      const unitCode = String(body.unitCode ?? existing.unit_code).trim().toUpperCase();
-      const plate = String(body.plate ?? existing.plate).trim().toUpperCase();
+      const phone = cleanText(body.phone ?? existing.phone, 20);
+      const licenseNumber = cleanText(body.licenseNumber ?? existing.license_number, 30).toUpperCase();
+      const unitCode = cleanText(body.unitCode ?? existing.unit_code, 20).toUpperCase();
+      const plate = cleanText(body.plate ?? existing.plate, 15).toUpperCase();
       const concessionaire =
-        String(body.concessionaire ?? existing.concessionaire).trim() ||
-        existing.concessionaire;
-      const routeId = String(body.routeId ?? existing.route_id).trim();
+        cleanText(body.concessionaire ?? existing.concessionaire, 80) || existing.concessionaire;
+      const routeId = cleanText(body.routeId ?? existing.route_id, 64);
       const matchedRoute = ROUTES_BY_ID.get(routeId);
-      const routeCode = String(body.routeCode ?? matchedRoute?.code ?? existing.route_code).trim();
-      const routeName = String(body.routeName ?? matchedRoute?.name ?? existing.route_name).trim();
+      // Una ruta que ya no está en el catálogo solo se conserva si no se cambia
+      if (!matchedRoute && routeId !== existing.route_id) {
+        return sendJson(req, res, 400, { error: 'Seleccione una ruta oficial válida.' });
+      }
+      const routeCode = matchedRoute?.code ?? existing.route_code;
+      const routeName = matchedRoute?.name ?? existing.route_name;
       const accessible =
         typeof body.accessible === 'boolean' ? (body.accessible ? 1 : 0) : existing.accessible;
       const hasAc = typeof body.hasAc === 'boolean' ? (body.hasAc ? 1 : 0) : existing.has_ac;
@@ -2124,6 +2155,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (Number.isFinite(recordedMs) && ageMs > 6 * 3600 * 1000) {
         return sendJson(req, res, 400, { error: 'Posición demasiado antigua.' });
+      }
+
+      // Fuera de turno no se guarda ni se transmite la ubicación (es la posición personal del chofer)
+      if (existing.status !== 'active') {
+        return sendJson(req, res, 200, { ok: 1, ignored: true, sig: 'offline' });
       }
 
       // Compute compass bearing automatically if client did not provide a GPS heading
@@ -2282,7 +2318,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const active = body.active ? 1 : 0;
       if (active && !auth.row.emergency_active) await logDriverEvent('sos', auth.row);
-      const note = body.note ? String(body.note).trim() : 'Auxilio vial / Emergencia en ruta';
+      const note = stripCoords(cleanText(body.note, 160)) || 'Auxilio vial / Emergencia en ruta';
 
       await db.prepare('UPDATE drivers SET emergency_active = ?, emergency_note = ? WHERE id = ?').run(
         active,
@@ -2325,6 +2361,10 @@ const server = http.createServer(async (req, res) => {
       if (!existing) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
 
       const requested = body.requested ? 1 : 0;
+      // Pedir rampa no exige cuenta: se limita por IP y por teléfono para que no se use para molestar al chofer
+      if (requested && (!checkRateLimit(req, 'ramp', 12, 60000) || !checkDeviceLimit(req, 'ramp', 6, 300000))) {
+        return sendJson(req, res, 429, { error: 'Has pedido rampa varias veces seguidas. Intenta de nuevo en unos minutos.' });
+      }
       // Passengers may request a ramp; only the operator (or admin) can confirm/clear it
       let rampAuth = null;
       if (!requested) {
@@ -2391,6 +2431,10 @@ const server = http.createServer(async (req, res) => {
       if (body.status !== 'active' && body.status !== 'offline') {
         return sendJson(req, res, 400, { error: 'Estado de turno inválido (use active u offline).' });
       }
+      const shiftRoute = body.routeId ? ROUTES_BY_ID.get(cleanText(body.routeId, 64)) : null;
+      if (body.routeId && !shiftRoute) {
+        return sendJson(req, res, 400, { error: 'Seleccione una ruta oficial válida.' });
+      }
       const nextStatus = body.status;
       const hasCoords =
         typeof body.lat === 'number' &&
@@ -2450,7 +2494,7 @@ const server = http.createServer(async (req, res) => {
           : null;
       const nextRampsAssisted = nextStatus === 'active' && prevRow.status !== 'active' ? 0 : prevRow.ramps_assisted || 0;
 
-      if (body.routeId && body.routeCode && body.routeName) {
+      if (shiftRoute) {
         if (hasCoords) {
           await db.prepare(
             `UPDATE drivers
@@ -2468,9 +2512,9 @@ const server = http.createServer(async (req, res) => {
           ).run(
             nextStatus,
             nextSignal,
-            String(body.routeId),
-            String(body.routeCode),
-            String(body.routeName),
+            shiftRoute.id,
+            shiftRoute.code,
+            shiftRoute.name,
             direction,
             body.lat,
             body.lng,
@@ -2501,9 +2545,9 @@ const server = http.createServer(async (req, res) => {
           ).run(
             nextStatus,
             nextSignal,
-            String(body.routeId),
-            String(body.routeCode),
-            String(body.routeName),
+            shiftRoute.id,
+            shiftRoute.code,
+            shiftRoute.name,
             direction,
             nextStatus,
             nextShiftStartMs,
@@ -2658,18 +2702,18 @@ const server = http.createServer(async (req, res) => {
         .replace(/^★\s*Parada Oficial:\s*/i, '')
         .trim()
         .slice(0, 120);
-      const routeId = String(body.routeId || '').trim();
-      if (!routeId) {
+      const routeId = cleanText(body.routeId, 64);
+      if (!routeId || !ROUTES_BY_ID.has(routeId)) {
         return sendJson(req, res, 400, { error: 'Debe indicar una ruta válida.' });
       }
-      const routeName = String(body.routeName || '').trim();
+      const routeName = cleanText(body.routeName, 80);
       const rawCoords = Array.isArray(body.coords) ? body.coords : null;
       const lat = rawCoords ? Number(rawCoords[0]) : NaN;
       const lng = rawCoords ? Number(rawCoords[1]) : NaN;
       if (!isValidLatLng(lat, lng)) {
         return sendJson(req, res, 400, { error: 'Coordenadas inválidas para el punto de espera.' });
       }
-      const peakHour = String(body.peakHour || 'En vivo');
+      const peakHour = cleanText(body.peakHour, 24) || 'En vivo';
 
       // Un mismo teléfono no suma dos veces el mismo punto en 10 minutos
       const deviceKey = getDeviceKey(req);

@@ -1091,6 +1091,17 @@ export default function App() {
     if (alert) prependUniqueAlert(alert);
   };
 
+  const unlinkIfRevoked = useCallback((driverId) => {
+    setMyDriverId((savedId) => {
+      if (savedId !== driverId) return savedId;
+      try {
+        window.localStorage.removeItem('enlace_culiacan_device_driver_id');
+      } catch {}
+      setDriverAuth(null);
+      return null;
+    });
+  }, []);
+
   const handleUpdateDriverLocation = useCallback(async (driverId, lat, lng, meta = null) => {
     setRegisteredDrivers((prev) =>
       prev.map((d) =>
@@ -1125,12 +1136,17 @@ export default function App() {
           )
         );
       }
-    } catch {}
-  }, []);
+    } catch (err) {
+      // Otro teléfono recuperó este perfil o el token ya no vale: se desvincula para que el chofer lo note
+      if (err?.status === 401 && err.code === 'DRIVER_AUTH_REQUIRED') unlinkIfRevoked(driverId);
+    }
+  }, [unlinkIfRevoked]);
 
   const handleHeartbeatDriver = useCallback((driverId) => {
-    api.heartbeatDriver(driverId).catch(() => {});
-  }, []);
+    api.heartbeatDriver(driverId).catch((err) => {
+      if (err?.status === 401 && err.code === 'DRIVER_AUTH_REQUIRED') unlinkIfRevoked(driverId);
+    });
+  }, [unlinkIfRevoked]);
 
   const handleToggleDriverEmergency = async (driverId, active, note) => {
     const { driver: updated, alert } = await api.toggleDriverEmergency(driverId, active, note);

@@ -119,7 +119,7 @@ export function driverPayload(overrides = {}) {
     licenseNumber: `LIC-T${serial}`,
     unitCode: `U-T${serial}`,
     plate: `VXA-${100 + serial}`,
-    routeId: 'culiacan-0',
+    routeId: 'r001-loma-de-rodriguera',
     accessible: true,
     ...overrides,
   };
