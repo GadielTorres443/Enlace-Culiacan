@@ -20,8 +20,15 @@ for (const file of [path.join(here, '..', '.env'), path.join(here, '.env')]) {
   }
 }
 
-// Ruta de la base: DB_PATH, o <proyecto>/data/enlace_culiacan.db por defecto.
-// Las rutas relativas se resuelven desde la raíz del proyecto.
 const root = path.resolve(here, '..');
-export const DB_FILE = path.resolve(root, process.env.DB_PATH || path.join('data', 'enlace_culiacan.db'));
+
+// Base de datos PostgreSQL. Para migrar a otro servidor solo se cambia esta URL.
+// Por defecto apunta al PostgreSQL local de desarrollo (npm run bd:local).
+export const DATABASE_URL =
+  process.env.DATABASE_URL || 'postgres://enlace:enlace_local@127.0.0.1:5432/enlace_culiacan';
+// 1/true/require = conexión cifrada (servidores en la nube); no-verify = cifrada sin validar certificado
+export const DATABASE_SSL = String(process.env.DATABASE_SSL || '').toLowerCase();
+export const DATABASE_POOL_MAX = Math.max(1, Number(process.env.DATABASE_POOL_MAX) || 10);
+// Zona horaria para las fechas guardadas como texto local
+export const APP_TIMEZONE = process.env.APP_TIMEZONE || 'America/Mazatlan';
 export const BACKUP_DIR = path.resolve(root, process.env.BACKUP_DIR || path.join('data', 'respaldos'));

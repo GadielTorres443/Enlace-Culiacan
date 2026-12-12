@@ -5,6 +5,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
+import pg from 'pg';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -22,15 +24,25 @@ function freePort() {
   });
 }
 
-export async function startServer() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'enlace-test-'));
+export async function startServer(extraEnv = {}) {
+  if (!process.env.TEST_DATABASE_URL) throw new Error('Corre las pruebas con "npm test" (levanta un PostgreSQL desechable) o define TEST_DATABASE_URL.');
+  // Base propia por prueba en el servidor de pruebas
+  const adminUrl = process.env.TEST_DATABASE_URL;
+  const dbName = `enlace_test_${crypto.randomBytes(5).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${dbName}`);
+  const u = new URL(adminUrl);
+  u.pathname = `/${dbName}`;
+  const dbUrl = u.toString();
   const port = await freePort();
   const child = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
     cwd: BACKEND_DIR,
     env: {
       ...process.env,
       PORT: String(port),
-      DB_PATH: path.join(dir, 'prueba.db'),
+      DATABASE_URL: dbUrl,
+      ...extraEnv,
       GOV_USER,
       GOV_PASS,
       TRUST_PROXY: '',
@@ -42,7 +54,7 @@ export async function startServer() {
   child.stderr.on('data', (d) => (log += d));
 
   const base = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 10000;
+  const deadline = Date.now() + 25000;
   for (;;) {
     try {
       if ((await fetch(`${base}/api/health`)).ok) break;
@@ -79,14 +91,15 @@ export async function startServer() {
       child.kill();
       await done;
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`).catch(() => {});
+    await admin.end().catch(() => {});
   }
 
   const login = async () =>
     (await api('/api/auth/login', { method: 'POST', body: { username: GOV_USER, password: GOV_PASS } }))
       .data.token;
 
-  return { base, port, api, login, stop, isAlive: () => child.exitCode === null, log: () => log };
+  return { base, port, api, login, stop, dbUrl, isAlive: () => child.exitCode === null, log: () => log };
 }
 
 let serial = 0;

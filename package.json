@@ -3,12 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "setup": "npm --prefix demo ci && npm --prefix demo run build",
+    "setup": "npm ci && npm --prefix demo ci && npm --prefix demo run build",
     "build": "npm --prefix demo run build",
     "start": "node --no-warnings backend/server.mjs",
     "backup": "node --no-warnings backend/respaldar.mjs",
-    "test": "npm --prefix backend test"
+    "test": "node --no-warnings backend/tests/run.mjs",
+    "bd:local": "node --no-warnings scripts/bd-local.mjs",
+    "restore": "node --no-warnings backend/restaurar.mjs",
+    "migrar:sqlite": "node --no-warnings backend/migrar-sqlite.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^17.12.0-beta.19"
   }
 }

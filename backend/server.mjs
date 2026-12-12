@@ -6,7 +6,6 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {
   db,
-  DB_PATH,
   formatDriverRow,
   formatPublicDriverRow,
   toPublicDriver,
@@ -17,6 +16,7 @@ import {
   stripCoords,
   SHARED_POINT_LABEL,
 } from './db.mjs';
+import { describeConnection } from './conexion.mjs';
 import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -159,9 +159,9 @@ try {
 const ORIGINAL_ROUTES_BY_ID = new Map(OFFICIAL_ROUTES.map((r) => [r.id, r]));
 const ROUTES_BY_ID = new Map(OFFICIAL_ROUTES.map((r) => [r.id, { ...r }]));
 
-function loadRouteOverridesFromDb() {
+async function loadRouteOverridesFromDb() {
   try {
-    const rows = db.prepare('SELECT * FROM route_overrides').all().map(formatRouteOverrideRow);
+    const rows = (await db.prepare('SELECT * FROM route_overrides').all()).map(formatRouteOverrideRow);
     for (const ov of rows) {
       const orig = ORIGINAL_ROUTES_BY_ID.get(ov.routeId);
       if (!orig) continue;
@@ -178,7 +178,7 @@ function loadRouteOverridesFromDb() {
     // Ignore if table not initialized yet
   }
 }
-loadRouteOverridesFromDb();
+await loadRouteOverridesFromDb();
 
 // In-memory SSE client pool (res -> subscription meta), persistent cid subscriptions, GPS timestamps, cooldowns & caches
 const sseClients = new Map();
@@ -779,30 +779,30 @@ function canEmitCooldownAlert(key, cooldownMs = 180000) {
   return true;
 }
 
-const logDriverEvent = (type, row, value = null) => logEvent(type, row.route_id, row.id, value);
+const logDriverEvent = async (type, row, value = null) => await logEvent(type, row.route_id, row.id, value);
 
-function insertAlert(type, badge, title, detail, verified = true) {
-  const res = db
+async function insertAlert(type, badge, title, detail, verified = true) {
+  const res = await db
     .prepare(
       `INSERT INTO alerts (type, badge, title, detail, time_label, verified)
        VALUES (?, ?, ?, ?, ?, ?)`
     )
     .run(type, badge, title, detail, nowTimeLabel(), verified ? 1 : 0);
-  const row = db.prepare('SELECT * FROM alerts WHERE id = ?').get(res.lastInsertRowid);
+  const row = await db.prepare('SELECT * FROM alerts WHERE id = ?').get(res.lastInsertRowid);
   return formatAlertRow(row);
 }
 
 // Sweep stale GPS units to prevent "ghost" buses remaining active forever
-function sweepStaleDrivers() {
+async function sweepStaleDrivers() {
   const now = Date.now();
-  const activeRows = db.prepare("SELECT * FROM drivers WHERE status = 'active'").all();
+  const activeRows = await db.prepare("SELECT * FROM drivers WHERE status = 'active'").all();
   let changed = false;
 
   for (const row of activeRows) {
     const lastMs = row.last_gps_ms ? Number(row.last_gps_ms) : now;
     const age = now - lastMs;
     if (age >= AUTO_OFFLINE_MS) {
-      db.prepare(
+      await db.prepare(
         `UPDATE drivers
          SET status = 'offline', signal_status = 'offline',
              off_route = 0, shift_started_ms = NULL,
@@ -811,7 +811,7 @@ function sweepStaleDrivers() {
              emergency_active = 0, emergency_note = NULL
          WHERE id = ?`
       ).run(row.id);
-      insertAlert(
+      await insertAlert(
         'warning',
         'Inactividad GPS',
         `${row.unit_code} desconectada automáticamente`,
@@ -819,31 +819,31 @@ function sweepStaleDrivers() {
       );
       changed = true;
     } else if (age >= STALE_SIGNAL_MS && row.signal_status !== 'stale') {
-      db.prepare("UPDATE drivers SET signal_status = 'stale' WHERE id = ?").run(row.id);
-      logDriverEvent('signal_lost', row);
+      await db.prepare("UPDATE drivers SET signal_status = 'stale' WHERE id = ?").run(row.id);
+      await logDriverEvent('signal_lost', row);
       changed = true;
     }
   }
   return changed;
 }
 
-function getAllState() {
-  sweepStaleDrivers();
-  const drivers = db
+async function getAllState() {
+  await sweepStaleDrivers();
+  const drivers = (await db
     .prepare('SELECT * FROM drivers ORDER BY id DESC')
-    .all()
+    .all())
     .map(formatPublicDriverRow);
-  const hotspots = db
+  const hotspots = (await db
     .prepare('SELECT * FROM strategic_stops ORDER BY waiting_count DESC')
-    .all()
+    .all())
     .map(formatStopRow);
-  const alerts = db
+  const alerts = (await db
     .prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 50')
-    .all()
+    .all())
     .map(formatAlertRow);
-  const routeOverrides = db
+  const routeOverrides = (await db
     .prepare('SELECT * FROM route_overrides ORDER BY updated_at DESC')
-    .all()
+    .all())
     .map(formatRouteOverrideRow);
   return { drivers, hotspots, alerts, routeOverrides };
 }
@@ -894,9 +894,9 @@ function writeSseFrame(res, payload) {
   }
 }
 
-function broadcastState() {
+async function broadcastState() {
   if (sseClients.size === 0) return;
-  const payload = `event: state\ndata: ${JSON.stringify(getAllState())}\n\n`;
+  const payload = `event: state\ndata: ${JSON.stringify(await getAllState())}\n\n`;
   for (const res of sseClients.keys()) {
     writeSseFrame(res, payload);
   }
@@ -933,9 +933,13 @@ function broadcastDriverLoc(row, extraAlerts = []) {
 }
 
 // Periodic background sweep for stale/ghost units, old cid subscriptions & SSE heartbeat
-setInterval(() => {
-  if (sweepStaleDrivers()) {
-    broadcastState();
+setInterval(async () => {
+  try {
+    if (await sweepStaleDrivers()) {
+      await broadcastState();
+    }
+  } catch (e) {
+    console.error('Barrido de unidades inactivas falló:', e.message);
   }
   const now = Date.now();
   if (sseSubsByCid.size > 300) {
@@ -952,7 +956,7 @@ setInterval(() => {
 }, 25000);
 
 // Auth helpers
-function getSessionFromReq(req, url) {
+async function getSessionFromReq(req, url) {
   const authHeader = String(req.headers.authorization || '');
   let token = '';
   // El token solo se acepta en la cabecera Authorization (nunca en la URL: queda en historiales y logs)
@@ -960,14 +964,14 @@ function getSessionFromReq(req, url) {
     token = authHeader.slice(7).trim();
   }
   if (!token) return null;
-  const row = db
+  const row = await db
     .prepare('SELECT * FROM gov_sessions WHERE token = ? AND expires_at_ms > ?')
     .get(token, Date.now());
   return row || null;
 }
 
-function requireGovAuth(req, res, url) {
-  const session = getSessionFromReq(req, url);
+async function requireGovAuth(req, res, url) {
+  const session = await getSessionFromReq(req, url);
   if (!session) {
     sendJson(req, res, 401, {
       error: 'Se requiere iniciar sesión en el Panel de Administración para esta acción.',
@@ -983,9 +987,9 @@ function hashDriverToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
 }
 
-function issueDriverToken(driverId) {
+async function issueDriverToken(driverId) {
   const token = crypto.randomBytes(32).toString('hex');
-  db.prepare('UPDATE drivers SET driver_token_hash = ? WHERE id = ?').run(hashDriverToken(token), driverId);
+  await db.prepare('UPDATE drivers SET driver_token_hash = ? WHERE id = ?').run(hashDriverToken(token), driverId);
   return token;
 }
 
@@ -996,10 +1000,10 @@ function hasValidDriverToken(req, row) {
 }
 
 // Allows the operator's own device (X-Driver-Token) or an admin session. Returns null after replying.
-function requireDriverOrGov(req, res, url, driverId) {
-  const row = db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId);
+async function requireDriverOrGov(req, res, url, driverId) {
+  const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId);
   if (row && hasValidDriverToken(req, row)) return { role: 'driver', row };
-  if (getSessionFromReq(req, url)) {
+  if (await getSessionFromReq(req, url)) {
     if (!row) {
       sendJson(req, res, 404, { error: 'Operador no encontrado' });
       return null;
@@ -1080,7 +1084,7 @@ const server = http.createServer(async (req, res) => {
         'X-Accel-Buffering': 'no',
         ...corsHeaders(req),
       });
-      res.write(`event: state\ndata: ${JSON.stringify(getAllState())}\n\n`);
+      res.write(`event: state\ndata: ${JSON.stringify(await getAllState())}\n\n`);
       sseClients.set(res, sub);
       req.on('close', () => {
         sseClients.delete(res);
@@ -1101,7 +1105,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       // Return compact positions for any currently active drivers matching the new subscription
-      const activeRows = db.prepare("SELECT * FROM drivers WHERE status = 'active'").all();
+      const activeRows = await db.prepare("SELECT * FROM drivers WHERE status = 'active'").all();
       const locs = activeRows
         .filter((row) => clientWantsDriverLoc(nextSub, row.route_id, row.id))
         .map(formatCompactLoc);
@@ -1128,12 +1132,12 @@ const server = http.createServer(async (req, res) => {
       }
 
       // Prune expired sessions
-      db.prepare('DELETE FROM gov_sessions WHERE expires_at_ms <= ?').run(Date.now());
+      await db.prepare('DELETE FROM gov_sessions WHERE expires_at_ms <= ?').run(Date.now());
 
       const token = crypto.randomBytes(32).toString('hex');
       const expiresAtMs = Date.now() + SESSION_TTL_MS;
       const displayName = 'Panel de Administración Culiacán';
-      db.prepare(
+      await db.prepare(
         `INSERT INTO gov_sessions (token, username, display_name, role, expires_at_ms)
          VALUES (?, ?, ?, 'admin', ?)`
       ).run(token, GOV_USER, displayName, expiresAtMs);
@@ -1145,7 +1149,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname === '/api/auth/me') {
-      const session = getSessionFromReq(req, url);
+      const session = await getSessionFromReq(req, url);
       if (!session) {
         return sendJson(req, res, 200, { authenticated: false, user: null });
       }
@@ -1160,9 +1164,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && pathname === '/api/auth/logout') {
-      const session = getSessionFromReq(req, url);
+      const session = await getSessionFromReq(req, url);
       if (session) {
-        db.prepare('DELETE FROM gov_sessions WHERE token = ?').run(session.token);
+        await db.prepare('DELETE FROM gov_sessions WHERE token = ?').run(session.token);
       }
       return sendJson(req, res, 200, { ok: true });
     }
@@ -1171,14 +1175,14 @@ const server = http.createServer(async (req, res) => {
     // HEALTH & FULL STATE
     // ============================================================
     if (req.method === 'GET' && pathname === '/api/health') {
-      const drivers = db.prepare('SELECT COUNT(*) AS c FROM drivers').get().c;
-      const activeDrivers = db
+      const drivers = (await db.prepare('SELECT COUNT(*) AS c FROM drivers').get()).c;
+      const activeDrivers = (await db
         .prepare("SELECT COUNT(*) AS c FROM drivers WHERE status = 'active'")
-        .get().c;
-      const stops = db.prepare('SELECT COUNT(*) AS c FROM strategic_stops').get().c;
-      const alerts = db.prepare('SELECT COUNT(*) AS c FROM alerts').get().c;
-      const historyPoints = db.prepare('SELECT COUNT(*) AS c FROM gps_history').get().c;
-      const routeOverrides = db.prepare('SELECT COUNT(*) AS c FROM route_overrides').get().c;
+        .get()).c;
+      const stops = (await db.prepare('SELECT COUNT(*) AS c FROM strategic_stops').get()).c;
+      const alerts = (await db.prepare('SELECT COUNT(*) AS c FROM alerts').get()).c;
+      const historyPoints = (await db.prepare('SELECT COUNT(*) AS c FROM gps_history').get()).c;
+      const routeOverrides = (await db.prepare('SELECT COUNT(*) AS c FROM route_overrides').get()).c;
       return sendJson(req, res, 200, {
         ok: true,
         sseClients: sseClients.size,
@@ -1187,7 +1191,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname === '/api/state') {
-      return sendJson(req, res, 200, getAllState());
+      return sendJson(req, res, 200, await getAllState());
     }
 
     // Live Culiacán-bounded street, neighborhood & POI geocoder (with cache & graceful fallback)
@@ -1297,7 +1301,7 @@ const server = http.createServer(async (req, res) => {
 
     const routeGeoMatch = pathname.match(/^\/api\/routes\/([^/]+)\/geometry$/);
     if ((req.method === 'PUT' || req.method === 'PATCH') && routeGeoMatch) {
-      const session = requireGovAuth(req, res, url);
+      const session = await requireGovAuth(req, res, url);
       if (!session) return;
       const routeId = safeDecodeParam(routeGeoMatch[1]);
       if (!routeId) return sendJson(req, res, 400, { error: 'ID de ruta inválido.' });
@@ -1323,16 +1327,16 @@ const server = http.createServer(async (req, res) => {
       const kmIda = computePolylineLengthKm(ida);
       const updatedBy = session.display_name || session.username || 'Admin';
 
-      db.prepare(
+      await db.prepare(
         `INSERT INTO route_overrides (route_id, ida_json, vuelta_json, waypoints_json, km_ida, updated_by, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+         VALUES (?, ?, ?, ?, ?, ?, app_now())
          ON CONFLICT(route_id) DO UPDATE SET
            ida_json = excluded.ida_json,
            vuelta_json = excluded.vuelta_json,
            waypoints_json = excluded.waypoints_json,
            km_ida = excluded.km_ida,
            updated_by = excluded.updated_by,
-           updated_at = datetime('now', 'localtime')`
+           updated_at = app_now()`
       ).run(
         routeId,
         JSON.stringify(ida),
@@ -1350,9 +1354,9 @@ const server = http.createServer(async (req, res) => {
         kmIda,
       });
 
-      const savedRow = db.prepare('SELECT * FROM route_overrides WHERE route_id = ?').get(routeId);
+      const savedRow = await db.prepare('SELECT * FROM route_overrides WHERE route_id = ?').get(routeId);
       const routeOverride = formatRouteOverrideRow(savedRow);
-      const alert = insertAlert(
+      const alert = await insertAlert(
         'accessibility',
         'Ruta Remapeada',
         `Trazo actualizado: ${orig.code} ${orig.name}`,
@@ -1363,16 +1367,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'DELETE' && routeGeoMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const routeId = safeDecodeParam(routeGeoMatch[1]);
       if (!routeId) return sendJson(req, res, 400, { error: 'ID de ruta inválido.' });
       const orig = ORIGINAL_ROUTES_BY_ID.get(routeId);
       if (!orig) return sendJson(req, res, 404, { error: 'Ruta oficial no encontrada.' });
 
-      db.prepare('DELETE FROM route_overrides WHERE route_id = ?').run(routeId);
+      await db.prepare('DELETE FROM route_overrides WHERE route_id = ?').run(routeId);
       ROUTES_BY_ID.set(routeId, { ...orig });
 
-      const alert = insertAlert(
+      const alert = await insertAlert(
         'warning',
         'Ruta Restaurada',
         `Trazo oficial restaurado: ${orig.code} ${orig.name}`,
@@ -1387,10 +1391,10 @@ const server = http.createServer(async (req, res) => {
     // ============================================================
     const exportMatch = pathname.match(/^\/api\/export\/([a-z]+\.(csv|geojson))$/);
     if (req.method === 'GET' && (pathname === '/api/reports' || pathname === '/api/export/report.csv')) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const range = parseRange(url.searchParams.get('from'), url.searchParams.get('to'));
       if (!range) return sendJson(req, res, 400, { error: 'Indique un rango de fechas válido.' });
-      const report = buildReport(range, ROUTES_BY_ID);
+      const report = await buildReport(range, ROUTES_BY_ID);
       if (pathname === '/api/reports') return sendJson(req, res, 200, report);
       const { headers, rows } = reportRows(report);
       return sendCompressedText(req, res, 200, 'text/csv; charset=utf-8', toCsv(headers, rows), {
@@ -1398,13 +1402,13 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'GET' && exportMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const file = exportMatch[1];
 
       if (file === 'drivers.csv') {
-        const rows = db
+        const rows = (await db
           .prepare('SELECT * FROM drivers ORDER BY id DESC')
-          .all()
+          .all())
           .map((d) => {
             const fd = formatDriverRow(d);
             return [
@@ -1457,9 +1461,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (file === 'stops.csv') {
-        const stops = db
+        const stops = (await db
           .prepare('SELECT * FROM strategic_stops ORDER BY status ASC, waiting_count DESC')
-          .all()
+          .all())
           .map(formatStopRow);
         const csv = toCsv(
           ['ID', 'Nombre', 'Estado', 'Rutas Asignadas', 'Demanda', 'Latitud', 'Longitud'],
@@ -1479,9 +1483,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (file === 'stops.geojson') {
-        const stops = db
+        const stops = (await db
           .prepare('SELECT * FROM strategic_stops ORDER BY status ASC, waiting_count DESC')
-          .all()
+          .all())
           .map(formatStopRow);
         const geojson = {
           type: 'FeatureCollection',
@@ -1512,9 +1516,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (file === 'alerts.csv') {
-        const rows = db
+        const rows = (await db
           .prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 300')
-          .all()
+          .all())
           .map((a) => [a.id, a.created_at, a.time_label, a.badge, a.type, a.title, a.detail, a.verified ? 'Sí' : 'No']);
         const csv = toCsv(
           ['ID', 'Fecha', 'Hora', 'Etiqueta', 'Tipo', 'Título', 'Detalle', 'Verificado'],
@@ -1532,10 +1536,10 @@ const server = http.createServer(async (req, res) => {
     // DRIVERS CRUD + TELEMETRY + EMERGENCY
     // ============================================================
     if (req.method === 'GET' && pathname === '/api/drivers') {
-      if (!requireGovAuth(req, res, url)) return;
-      const drivers = db
+      if (!(await requireGovAuth(req, res, url))) return;
+      const drivers = (await db
         .prepare('SELECT * FROM drivers ORDER BY id DESC')
-        .all()
+        .all())
         .map(formatDriverRow);
       return sendJson(req, res, 200, { drivers });
     }
@@ -1543,7 +1547,7 @@ const server = http.createServer(async (req, res) => {
     // Full profile of one operator (own device or admin panel)
     const profileMatch = pathname.match(/^\/api\/drivers\/(\d+)\/profile$/);
     if (req.method === 'GET' && profileMatch) {
-      const auth = requireDriverOrGov(req, res, url, Number(profileMatch[1]));
+      const auth = await requireDriverOrGov(req, res, url, Number(profileMatch[1]));
       if (!auth) return;
       return sendJson(req, res, 200, { driver: formatDriverRow(auth.row) });
     }
@@ -1613,14 +1617,14 @@ const server = http.createServer(async (req, res) => {
       try {
         const nowMs = Date.now();
         const shiftStartMs = initialStatus === 'active' ? nowMs : null;
-        const result = db
+        const result = await db
           .prepare(
             `INSERT INTO drivers (
               full_name, first_name, paternal_surname, maternal_surname,
               phone, license_number, unit_code, plate,
               concessionaire, route_id, route_code, route_name, accessible,
               status, lat, lng, signal_status, shift_started_ms, last_gps_at, last_gps_ms, approval
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?, 'pending')`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, app_now(), ?, 'pending')`
           )
           .run(
             fullName,
@@ -1644,13 +1648,13 @@ const server = http.createServer(async (req, res) => {
             nowMs
           );
 
-        const driverToken = issueDriverToken(result.lastInsertRowid);
-        const createdRow = db
+        const driverToken = await issueDriverToken(result.lastInsertRowid);
+        const createdRow = await db
           .prepare('SELECT * FROM drivers WHERE id = ?')
           .get(result.lastInsertRowid);
         const driver = formatDriverRow(createdRow);
 
-        const alert = insertAlert(
+        const alert = await insertAlert(
           accessible ? 'accessibility' : 'warning',
           'Por aprobar',
           `${driver.unitCode} registrado · ${driver.routeCode} ${driver.routeName}`,
@@ -1660,7 +1664,7 @@ const server = http.createServer(async (req, res) => {
         broadcastPatch({ driver, alert });
         return sendJson(req, res, 201, { driver, alert, driverToken });
       } catch (err) {
-        if (String(err.message).includes('UNIQUE')) {
+        if (err.code === '23505') {
           return sendJson(req, res, 409, {
             error: 'Ya existe un operador registrado con ese número de licencia o número económico.',
           });
@@ -1688,7 +1692,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const row = db
+      const row = await db
         .prepare(
           'SELECT * FROM drivers WHERE UPPER(license_number) = ? OR UPPER(unit_code) = ? LIMIT 1'
         )
@@ -1720,7 +1724,7 @@ const server = http.createServer(async (req, res) => {
 
       recoverFailures.delete(lockKey);
       // A new token unlinks any other device previously linked to this operator
-      const driverToken = issueDriverToken(row.id);
+      const driverToken = await issueDriverToken(row.id);
       return sendJson(req, res, 200, { driver: formatDriverRow(row), driverToken });
     }
 
@@ -1728,7 +1732,7 @@ const server = http.createServer(async (req, res) => {
     const editDriverMatch = pathname.match(/^\/api\/drivers\/(\d+)$/);
     if (req.method === 'PATCH' && editDriverMatch) {
       const id = Number(editDriverMatch[1]);
-      const auth = requireDriverOrGov(req, res, url, id);
+      const auth = await requireDriverOrGov(req, res, url, id);
       if (!auth) return;
       const existing = auth.row;
 
@@ -1805,7 +1809,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       try {
-        db.prepare(
+        await db.prepare(
           `UPDATE drivers
            SET full_name = ?, first_name = ?, paternal_surname = ?, maternal_surname = ?,
                phone = ?, license_number = ?, unit_code = ?, plate = ?,
@@ -1838,7 +1842,7 @@ const server = http.createServer(async (req, res) => {
           id
         );
       } catch (err) {
-        if (String(err.message).includes('UNIQUE')) {
+        if (err.code === '23505') {
           return sendJson(req, res, 409, {
             error: 'Otra unidad ya tiene registrada esa licencia o número económico.',
           });
@@ -1846,9 +1850,9 @@ const server = http.createServer(async (req, res) => {
         throw err;
       }
 
-      const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       const driver = formatDriverRow(updated);
-      const alert = insertAlert(
+      const alert = await insertAlert(
         'warning',
         'Perfil Actualizado',
         `${driver.unitCode} actualizó datos de operación`,
@@ -1864,7 +1868,7 @@ const server = http.createServer(async (req, res) => {
     const locMatch = pathname.match(/^\/api\/drivers\/(\d+)\/location$/);
     if (req.method === 'PATCH' && locMatch) {
       const id = Number(locMatch[1]);
-      const auth = requireDriverOrGov(req, res, url, id);
+      const auth = await requireDriverOrGov(req, res, url, id);
       if (!auth) return;
       if (!requireApproved(req, res, auth.row)) return;
       const body = await readBody(req);
@@ -1879,7 +1883,7 @@ const server = http.createServer(async (req, res) => {
       const recordedMs = Number(body.recordedMs);
       const ageMs = Date.now() - recordedMs;
       if (Number.isFinite(recordedMs) && ageMs > 20000 && ageMs <= 6 * 3600 * 1000) {
-        db.prepare(
+        await db.prepare(
           `INSERT INTO gps_history (driver_id, route_id, lat, lng, speed_kmh, off_route, recorded_ms)
            VALUES (?, ?, ?, ?, ?, 0, ?)`
         ).run(id, existing.route_id, lat, lng, Number.isFinite(body.speedKmh) ? body.speedKmh : null, Math.round(recordedMs));
@@ -1922,9 +1926,9 @@ const server = http.createServer(async (req, res) => {
         if (Number.isFinite(distToRouteKm) && distToRouteKm > 0.35) {
           offRoute = 1;
           if (canEmitCooldownAlert(`detour:${id}`, 180000)) {
-            logDriverEvent('detour', existing);
+            await logDriverEvent('detour', existing);
             locAlerts.push(
-              insertAlert(
+              await insertAlert(
                 'warning',
                 'Desvío Real',
                 `${existing.unit_code} fuera de corredor · ${existing.route_code} ${existing.route_name}`,
@@ -1938,13 +1942,13 @@ const server = http.createServer(async (req, res) => {
       const nowMs = Date.now();
       const nextSignalStatus = existing.status === 'active' ? 'ok' : 'offline';
       if (existing.status === 'active' && existing.signal_status === 'stale' && existing.last_gps_ms) {
-        logDriverEvent('signal_back', existing, (nowMs - Number(existing.last_gps_ms)) / 1000);
+        await logDriverEvent('signal_back', existing, (nowMs - Number(existing.last_gps_ms)) / 1000);
       }
-      db.prepare(
+      await db.prepare(
         `UPDATE drivers
          SET lat = ?, lng = ?, heading = ?, speed_kmh = ?, direction = ?,
              signal_status = ?, off_route = ?,
-             last_gps_at = datetime('now', 'localtime'), last_gps_ms = ?
+             last_gps_at = app_now(), last_gps_ms = ?
          WHERE id = ?`
       ).run(lat, lng, heading ?? null, speedKmh ?? null, direction, nextSignalStatus, offRoute, nowMs, id);
 
@@ -1952,7 +1956,7 @@ const server = http.createServer(async (req, res) => {
       const prevHist = lastHistoryMs.get(id) || 0;
       if (existing.status === 'active' && nowMs - prevHist >= 25000) {
         lastHistoryMs.set(id, nowMs);
-        db.prepare(
+        await db.prepare(
           `INSERT INTO gps_history (driver_id, route_id, lat, lng, speed_kmh, off_route, recorded_ms)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         ).run(id, existing.route_id, lat, lng, speedKmh ?? null, offRoute, nowMs);
@@ -1960,7 +1964,7 @@ const server = http.createServer(async (req, res) => {
 
       // Server-side real bunching detection (< 450 m to another active real unit on same route)
       if (existing.status === 'active') {
-        const peers = db
+        const peers = await db
           .prepare(
             "SELECT id, unit_code, lat, lng FROM drivers WHERE status = 'active' AND route_id = ? AND id != ?"
           )
@@ -1969,9 +1973,9 @@ const server = http.createServer(async (req, res) => {
           if (peer.lat !== null && peer.lng !== null) {
             const dKm = getDistanceKm([lat, lng], [Number(peer.lat), Number(peer.lng)]);
             if (dKm < 0.45 && canEmitCooldownAlert(`bunch:${existing.route_id}`, 180000)) {
-              logDriverEvent('bunching', existing);
+              await logDriverEvent('bunching', existing);
               locAlerts.push(
-                insertAlert(
+                await insertAlert(
                   'danger',
                   'Empalme Real',
                   `${existing.unit_code} y ${peer.unit_code} empalmadas · ${existing.route_code}`,
@@ -1983,7 +1987,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       broadcastDriverLoc(updated, locAlerts);
 
       if (url.searchParams.get('compact') === '1' || body.compact) {
@@ -2001,21 +2005,21 @@ const server = http.createServer(async (req, res) => {
     const hbMatch = pathname.match(/^\/api\/drivers\/(\d+)\/heartbeat$/);
     if (req.method === 'PATCH' && hbMatch) {
       const id = Number(hbMatch[1]);
-      const auth = requireDriverOrGov(req, res, url, id);
+      const auth = await requireDriverOrGov(req, res, url, id);
       if (!auth) return;
       const existing = auth.row;
       if (existing.status === 'active') {
         const wasStale = existing.signal_status === 'stale';
-        db.prepare(
+        await db.prepare(
           `UPDATE drivers
-           SET signal_status = 'ok', last_gps_at = datetime('now', 'localtime'), last_gps_ms = ?
+           SET signal_status = 'ok', last_gps_at = app_now(), last_gps_ms = ?
            WHERE id = ?`
         ).run(Date.now(), id);
         if (wasStale) {
           if (existing.last_gps_ms) {
-            logDriverEvent('signal_back', existing, (Date.now() - Number(existing.last_gps_ms)) / 1000);
+            await logDriverEvent('signal_back', existing, (Date.now() - Number(existing.last_gps_ms)) / 1000);
           }
-          const refreshed = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+          const refreshed = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
           if (refreshed) broadcastDriverLoc(refreshed);
         }
       }
@@ -2026,10 +2030,10 @@ const server = http.createServer(async (req, res) => {
     const histMatch = pathname.match(/^\/api\/drivers\/(\d+)\/history$/);
     if (req.method === 'GET' && histMatch) {
       const id = Number(histMatch[1]);
-      if (!requireDriverOrGov(req, res, url, id)) return;
-      const points = db
+      if (!(await requireDriverOrGov(req, res, url, id))) return;
+      const points = await db
         .prepare(
-          'SELECT lat, lng, speed_kmh AS speedKmh, off_route AS offRoute, recorded_at AS recordedAt FROM gps_history WHERE driver_id = ? ORDER BY id DESC LIMIT 120'
+          'SELECT lat, lng, speed_kmh AS "speedKmh", off_route AS "offRoute", recorded_at AS "recordedAt" FROM gps_history WHERE driver_id = ? ORDER BY id DESC LIMIT 120'
         )
         .all(id);
       return sendJson(req, res, 200, { points });
@@ -2039,21 +2043,21 @@ const server = http.createServer(async (req, res) => {
     const emergMatch = pathname.match(/^\/api\/drivers\/(\d+)\/emergency$/);
     if (req.method === 'PATCH' && emergMatch) {
       const id = Number(emergMatch[1]);
-      const auth = requireDriverOrGov(req, res, url, id);
+      const auth = await requireDriverOrGov(req, res, url, id);
       if (!auth) return;
       if (!requireApproved(req, res, auth.row)) return;
       const body = await readBody(req);
       const active = body.active ? 1 : 0;
-      if (active && !auth.row.emergency_active) logDriverEvent('sos', auth.row);
+      if (active && !auth.row.emergency_active) await logDriverEvent('sos', auth.row);
       const note = body.note ? String(body.note).trim() : 'Auxilio vial / Emergencia en ruta';
 
-      db.prepare('UPDATE drivers SET emergency_active = ?, emergency_note = ? WHERE id = ?').run(
+      await db.prepare('UPDATE drivers SET emergency_active = ?, emergency_note = ? WHERE id = ?').run(
         active,
         active ? note : null,
         id
       );
 
-      const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       const driver = formatDriverRow(updated);
       let alert = null;
       if (active) {
@@ -2061,14 +2065,14 @@ const server = http.createServer(async (req, res) => {
           driver.lat !== null && driver.lng !== null
             ? `GPS (${driver.lat.toFixed(4)}, ${driver.lng.toFixed(4)})`
             : 'Ubicación de ruta';
-        alert = insertAlert(
+        alert = await insertAlert(
           'danger',
           'SOS Auxilio',
           `AUXILIO VIAL: ${driver.unitCode} · ${driver.routeCode} ${driver.routeName}`,
           `${note} · Operador ${driver.firstName} · ${coordText}`
         );
       } else {
-        alert = insertAlert(
+        alert = await insertAlert(
           'warning',
           'SOS Cerrado',
           `${driver.unitCode} finalizó alerta de auxilio vial`,
@@ -2084,14 +2088,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'PATCH' && rampMatch) {
       const id = Number(rampMatch[1]);
       const body = await readBody(req);
-      const existing = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       if (!existing) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
 
       const requested = body.requested ? 1 : 0;
       // Passengers may request a ramp; only the operator (or admin) can confirm/clear it
       let rampAuth = null;
       if (!requested) {
-        rampAuth = requireDriverOrGov(req, res, url, id);
+        rampAuth = await requireDriverOrGov(req, res, url, id);
         if (!rampAuth) return;
       }
       if (requested) {
@@ -2114,7 +2118,7 @@ const server = http.createServer(async (req, res) => {
       const rLng = isValidLatLng(rawLat, rawLng) ? rawLng : null;
       const incrementAssisted = !requested && Boolean(existing.ramp_requested) ? 1 : 0;
 
-      db.prepare(
+      await db.prepare(
         `UPDATE drivers
          SET ramp_requested = ?,
              ramp_stop_name = ?,
@@ -2130,10 +2134,10 @@ const server = http.createServer(async (req, res) => {
         incrementAssisted,
         id
       );
-      if (requested && !existing.ramp_requested) logDriverEvent('ramp_requested', existing);
-      if (incrementAssisted) logDriverEvent('ramp_assisted', existing);
+      if (requested && !existing.ramp_requested) await logDriverEvent('ramp_requested', existing);
+      if (incrementAssisted) await logDriverEvent('ramp_assisted', existing);
 
-      const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       const formattedDriver = formatDriverRow(updated);
       broadcastPatch({ driver: formattedDriver });
       return sendJson(req, res, 200, {
@@ -2145,7 +2149,7 @@ const server = http.createServer(async (req, res) => {
     const statusMatch = pathname.match(/^\/api\/drivers\/(\d+)\/status$/);
     if (req.method === 'PATCH' && statusMatch) {
       const id = Number(statusMatch[1]);
-      const auth = requireDriverOrGov(req, res, url, id);
+      const auth = await requireDriverOrGov(req, res, url, id);
       if (!auth) return;
       const body = await readBody(req);
       const prevRow = auth.row;
@@ -2169,7 +2173,7 @@ const server = http.createServer(async (req, res) => {
       if (nextStatus === 'offline' && prevRow.status === 'active') {
         const startedMs = prevRow.shift_started_ms ? Number(prevRow.shift_started_ms) : nowMs;
         const durationSec = Math.max(1, Math.round((nowMs - startedMs) / 1000));
-        const histRows = db
+        const histRows = await db
           .prepare(
             `SELECT lat, lng FROM gps_history
              WHERE driver_id = ? AND recorded_ms IS NOT NULL AND recorded_ms >= ?
@@ -2215,12 +2219,12 @@ const server = http.createServer(async (req, res) => {
 
       if (body.routeId && body.routeCode && body.routeName) {
         if (hasCoords) {
-          db.prepare(
+          await db.prepare(
             `UPDATE drivers
              SET status = ?, signal_status = ?, route_id = ?, route_code = ?, route_name = ?,
                  direction = ?, lat = ?, lng = ?, off_route = 0,
                  shift_started_ms = ?, ramps_assisted = ?,
-                 last_gps_at = datetime('now', 'localtime'), last_gps_ms = ?,
+                 last_gps_at = app_now(), last_gps_ms = ?,
                  ramp_requested = CASE WHEN ? = 'offline' THEN 0 ELSE ramp_requested END,
                  ramp_stop_name = CASE WHEN ? = 'offline' THEN NULL ELSE ramp_stop_name END,
                  ramp_lat = CASE WHEN ? = 'offline' THEN NULL ELSE ramp_lat END,
@@ -2249,7 +2253,7 @@ const server = http.createServer(async (req, res) => {
             id
           );
         } else {
-          db.prepare(
+          await db.prepare(
             `UPDATE drivers
              SET status = ?, signal_status = ?, route_id = ?, route_code = ?, route_name = ?,
                  direction = ?, off_route = CASE WHEN ? = 'offline' THEN 0 ELSE off_route END,
@@ -2282,11 +2286,11 @@ const server = http.createServer(async (req, res) => {
           );
         }
       } else if (hasCoords) {
-        db.prepare(
+        await db.prepare(
           `UPDATE drivers
            SET status = ?, signal_status = ?, lat = ?, lng = ?, off_route = 0,
                shift_started_ms = ?, ramps_assisted = ?,
-               last_gps_at = datetime('now', 'localtime'), last_gps_ms = ?,
+               last_gps_at = app_now(), last_gps_ms = ?,
                ramp_requested = CASE WHEN ? = 'offline' THEN 0 ELSE ramp_requested END,
                ramp_stop_name = CASE WHEN ? = 'offline' THEN NULL ELSE ramp_stop_name END,
                ramp_lat = CASE WHEN ? = 'offline' THEN NULL ELSE ramp_lat END,
@@ -2311,7 +2315,7 @@ const server = http.createServer(async (req, res) => {
           id
         );
       } else {
-        db.prepare(
+        await db.prepare(
           `UPDATE drivers
            SET status = ?, signal_status = ?,
                off_route = CASE WHEN ? = 'offline' THEN 0 ELSE off_route END,
@@ -2340,17 +2344,17 @@ const server = http.createServer(async (req, res) => {
         );
       }
 
-      const updated = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       // Seed initial shift breadcrumb so short/first legs count accurately in end-of-shift km
       if (nextStatus === 'active' && prevRow.status !== 'active' && updated.lat !== null && updated.lng !== null) {
         lastHistoryMs.set(id, nowMs);
-        db.prepare(
+        await db.prepare(
           `INSERT INTO gps_history (driver_id, route_id, lat, lng, speed_kmh, off_route, recorded_ms)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         ).run(id, updated.route_id, Number(updated.lat), Number(updated.lng), 0, updated.off_route ? 1 : 0, nowMs);
       }
       const driver = formatDriverRow(updated);
-      const alert = insertAlert(
+      const alert = await insertAlert(
         nextStatus === 'active' ? 'accessibility' : 'warning',
         nextStatus === 'active' ? 'En Ruta' : 'Fuera de Turno',
         nextStatus === 'active'
@@ -2366,22 +2370,22 @@ const server = http.createServer(async (req, res) => {
     // Aprobar o rechazar un registro (solo administrador)
     const approvalMatch = pathname.match(/^\/api\/drivers\/(\d+)\/approval$/);
     if (req.method === 'PATCH' && approvalMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const id = Number(approvalMatch[1]);
       const body = await readBody(req);
       if (body.approval !== 'approved' && body.approval !== 'rejected') {
         return sendJson(req, res, 400, { error: 'Indique approved o rejected.' });
       }
-      const existing = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       if (!existing) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
-      db.prepare('UPDATE drivers SET approval = ? WHERE id = ?').run(body.approval, id);
+      await db.prepare('UPDATE drivers SET approval = ? WHERE id = ?').run(body.approval, id);
       if (body.approval === 'rejected') {
-        db.prepare(
+        await db.prepare(
           "UPDATE drivers SET status = 'offline', signal_status = 'offline', shift_started_ms = NULL, ramp_requested = 0, emergency_active = 0 WHERE id = ?"
         ).run(id);
       }
-      const driver = formatDriverRow(db.prepare('SELECT * FROM drivers WHERE id = ?').get(id));
-      const alert = insertAlert(
+      const driver = formatDriverRow(await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id));
+      const alert = await insertAlert(
         'warning',
         body.approval === 'approved' ? 'Aprobado' : 'Rechazado',
         `Registro ${body.approval === 'approved' ? 'aprobado' : 'rechazado'}: ${driver.unitCode}`,
@@ -2394,12 +2398,12 @@ const server = http.createServer(async (req, res) => {
     // Delete driver (Government Auth required)
     const deleteMatch = pathname.match(/^\/api\/drivers\/(\d+)$/);
     if (req.method === 'DELETE' && deleteMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const id = Number(deleteMatch[1]);
-      const existing = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
       if (!existing) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
-      db.prepare('DELETE FROM drivers WHERE id = ?').run(id);
-      db.prepare('DELETE FROM gps_history WHERE driver_id = ?').run(id);
+      await db.prepare('DELETE FROM drivers WHERE id = ?').run(id);
+      await db.prepare('DELETE FROM gps_history WHERE driver_id = ?').run(id);
       lastHistoryMs.delete(id);
       lastLocBroadcastMs.delete(id);
       alertCooldowns.delete(`detour:${id}`);
@@ -2439,7 +2443,7 @@ const server = http.createServer(async (req, res) => {
       const mine = (recentWaitingReports.get(deviceKey) || []).filter((r) => Date.now() - r.at < 600000);
       const repeated = mine.find((r) => r.routeId === routeId && getDistanceKm(r.coords, [lat, lng]) <= 0.15);
       if (repeated) {
-        const row = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(repeated.stopId);
+        const row = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(repeated.stopId);
         if (row) return sendJson(req, res, 200, { hotspot: formatStopRow(row), alert: null, duplicate: true });
       }
       if (!checkDeviceLimit(req, 'waiting', 4, 600000)) {
@@ -2447,7 +2451,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       // Cluster demand reports within <= 80 m (or exact name) on the same route so real GPS users aggregate properly
-      const sameRouteProposals = db
+      const sameRouteProposals = await db
         .prepare("SELECT * FROM strategic_stops WHERE route_id = ? AND status = 'proposed'")
         .all(routeId);
       const existing = sameRouteProposals.find(
@@ -2459,29 +2463,29 @@ const server = http.createServer(async (req, res) => {
 
       let stopRow;
       if (existing) {
-        db.prepare(
+        await db.prepare(
           `UPDATE strategic_stops
-           SET waiting_count = waiting_count + 1, updated_at = datetime('now', 'localtime')
+           SET waiting_count = waiting_count + 1, updated_at = app_now()
            WHERE id = ?`
         ).run(existing.id);
-        stopRow = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(existing.id);
+        stopRow = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(existing.id);
       } else {
         const newId = `hs-real-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-        db.prepare(
+        await db.prepare(
           `INSERT INTO strategic_stops (id, name, route_id, route_ids, lat, lng, waiting_count, peak_hour, status)
            VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'proposed')`
         ).run(newId, stopName, routeId, JSON.stringify([routeId]), lat, lng, peakHour);
-        stopRow = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(newId);
+        stopRow = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(newId);
       }
 
-      const alert = insertAlert(
+      const alert = await insertAlert(
         'warning',
         'Demanda',
         `Solicitud de parada en ${stopName}`,
         `Ruta ${routeName || routeId} · Registrado en Mapa de Calor`,
         false
       );
-      logEvent('demand', routeId);
+      await logEvent('demand', routeId);
       if (recentWaitingReports.size > 2000) recentWaitingReports.delete(recentWaitingReports.keys().next().value);
       recentWaitingReports.set(deviceKey, [...mine, { routeId, coords: [lat, lng], at: Date.now(), stopId: stopRow.id }]);
 
@@ -2492,7 +2496,7 @@ const server = http.createServer(async (req, res) => {
 
     // Create an official stop directly assigned by Government (Auth required)
     if (req.method === 'POST' && pathname === '/api/hotspots/official') {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const body = await readBody(req);
       const name = String(body.name || '').trim();
       const rawRouteIds = Array.isArray(body.routeIds)
@@ -2513,13 +2517,13 @@ const server = http.createServer(async (req, res) => {
       }
 
       const newId = `stop-of-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-      db.prepare(
+      await db.prepare(
         `INSERT INTO strategic_stops (id, name, route_id, route_ids, lat, lng, waiting_count, peak_hour, status)
          VALUES (?, ?, ?, ?, ?, ?, 0, 'Parada oficial', 'approved')`
       ).run(newId, name, primaryRouteId, JSON.stringify(routeIds), lat, lng);
 
-      const stopRow = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(newId);
-      const alert = insertAlert(
+      const stopRow = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(newId);
+      const alert = await insertAlert(
         'accessibility',
         'Parada Oficial',
         `Nueva parada oficial: ${name}`,
@@ -2534,17 +2538,17 @@ const server = http.createServer(async (req, res) => {
     // Approve strategic stop (Auth required)
     const approveMatch = pathname.match(/^\/api\/hotspots\/([^/]+)\/approve$/);
     if (req.method === 'PATCH' && approveMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const stopId = safeDecodeParam(approveMatch[1]);
       if (!stopId) return sendJson(req, res, 400, { error: 'ID de parada inválido' });
-      const existing = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
+      const existing = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
       if (!existing) return sendJson(req, res, 404, { error: 'Parada no encontrada' });
 
-      db.prepare(
-        `UPDATE strategic_stops SET status = 'approved', updated_at = datetime('now', 'localtime') WHERE id = ?`
+      await db.prepare(
+        `UPDATE strategic_stops SET status = 'approved', updated_at = app_now() WHERE id = ?`
       ).run(stopId);
-      const updated = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
-      const alert = insertAlert(
+      const updated = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
+      const alert = await insertAlert(
         'warning',
         'Parada Oficial',
         `Parada aprobada: ${updated.name}`,
@@ -2559,10 +2563,10 @@ const server = http.createServer(async (req, res) => {
     // Edit existing official stop (name & assigned routes) — Auth required
     const editStopMatch = pathname.match(/^\/api\/hotspots\/([^/]+)$/);
     if (req.method === 'PATCH' && editStopMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const stopId = safeDecodeParam(editStopMatch[1]);
       if (!stopId) return sendJson(req, res, 400, { error: 'ID de parada inválido' });
-      const existing = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
+      const existing = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
       if (!existing) return sendJson(req, res, 404, { error: 'Parada no encontrada' });
 
       const body = await readBody(req);
@@ -2578,14 +2582,14 @@ const server = http.createServer(async (req, res) => {
           : formatStopRow(existing).routeIds;
       const primaryRouteId = nextRouteIds.length === 1 ? nextRouteIds[0] : 'multi';
 
-      db.prepare(
+      await db.prepare(
         `UPDATE strategic_stops
-         SET name = ?, route_id = ?, route_ids = ?, updated_at = datetime('now', 'localtime')
+         SET name = ?, route_id = ?, route_ids = ?, updated_at = app_now()
          WHERE id = ?`
       ).run(name, primaryRouteId, JSON.stringify(nextRouteIds), stopId);
 
-      const updated = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
-      const alert = insertAlert(
+      const updated = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
+      const alert = await insertAlert(
         'accessibility',
         'Parada Actualizada',
         `Parada editada: ${name}`,
@@ -2602,14 +2606,14 @@ const server = http.createServer(async (req, res) => {
     // Reject / deny / delete strategic stop (Auth required)
     const rejectStopMatch = pathname.match(/^\/api\/hotspots\/([^/]+)$/);
     if (req.method === 'DELETE' && rejectStopMatch) {
-      if (!requireGovAuth(req, res, url)) return;
+      if (!(await requireGovAuth(req, res, url))) return;
       const stopId = safeDecodeParam(rejectStopMatch[1]);
       if (!stopId) return sendJson(req, res, 400, { error: 'ID de parada inválido' });
-      const existing = db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
+      const existing = await db.prepare('SELECT * FROM strategic_stops WHERE id = ?').get(stopId);
       if (!existing) return sendJson(req, res, 404, { error: 'Parada no encontrada' });
 
-      db.prepare('DELETE FROM strategic_stops WHERE id = ?').run(stopId);
-      const alert = insertAlert(
+      await db.prepare('DELETE FROM strategic_stops WHERE id = ?').run(stopId);
+      const alert = await insertAlert(
         'danger',
         existing.status === 'approved' ? 'Parada Eliminada' : 'Parada Denegada',
         existing.status === 'approved'
@@ -2640,15 +2644,15 @@ const server = http.createServer(async (req, res) => {
       const detail = stripCoords(clean(body.detail, '', 300));
       // Verificado solo si lo manda un operador aprobado con su token o el panel
       const driverId = Number(req.headers['x-driver-id']);
-      const driverRow = driverId ? db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId) : null;
+      const driverRow = driverId ? await db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId) : null;
       const verified = Boolean(
-        getSessionFromReq(req, url) ||
+        (await getSessionFromReq(req, url)) ||
           (driverRow && driverRow.approval === 'approved' && hasValidDriverToken(req, driverRow))
       );
       if (!verified) {
-        const repeated = db
+        const repeated = await db
           .prepare(
-            "SELECT * FROM alerts WHERE verified = 0 AND title = ? AND detail = ? AND created_at >= datetime('now', 'localtime', '-10 minutes') ORDER BY id DESC LIMIT 1"
+            "SELECT * FROM alerts WHERE verified = 0 AND title = ? AND detail = ? AND created_at >= to_char(localtimestamp(0) - interval '10 minutes', 'YYYY-MM-DD HH24:MI:SS') ORDER BY id DESC LIMIT 1"
           )
           .get(title, detail);
         if (repeated) return sendJson(req, res, 200, { alert: formatAlertRow(repeated), duplicate: true });
@@ -2656,7 +2660,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(req, res, 429, { error: 'Demasiados avisos desde este teléfono. Intente más tarde.' });
         }
       }
-      const alert = insertAlert(type, badge, title, detail, verified);
+      const alert = await insertAlert(type, badge, title, detail, verified);
       broadcastPatch({ alert });
       return sendJson(req, res, 201, { alert });
     }
@@ -2681,5 +2685,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Enlace Culiacán API corriendo en http://localhost:${PORT}`);
-  console.log(`Base de datos: ${DB_PATH}`);
+  console.log(`Base de datos: ${describeConnection()}`);
 });

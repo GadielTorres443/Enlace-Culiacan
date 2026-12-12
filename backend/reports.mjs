@@ -21,8 +21,8 @@ const emptyCounts = () => ({
   sos: 0,
 });
 
-export function logEvent(type, routeId = null, driverId = null, value = null) {
-  db.prepare('INSERT INTO events (type, route_id, driver_id, value, created_ms) VALUES (?, ?, ?, ?, ?)').run(
+export async function logEvent(type, routeId = null, driverId = null, value = null) {
+  await db.prepare('INSERT INTO events (type, route_id, driver_id, value, created_ms) VALUES (?, ?, ?, ?, ?)').run(
     type,
     routeId,
     driverId,
@@ -40,8 +40,8 @@ export function parseRange(from, to) {
   return Number.isFinite(fromMs) && Number.isFinite(toMs) ? { from, to, fromMs, toMs } : null;
 }
 
-export function buildReport(range, routesById) {
-  const rows = db
+export async function buildReport(range, routesById) {
+  const rows = await db
     .prepare(
       `SELECT route_id, type, COUNT(*) AS total, SUM(value) AS value FROM events
        WHERE created_ms BETWEEN ? AND ? GROUP BY route_id, type`
@@ -64,15 +64,15 @@ export function buildReport(range, routesById) {
     totals[key] += amount;
   }
 
-  const alerts = db
+  const alerts = (await db
     .prepare(
       `SELECT badge, type, COUNT(*) AS total, SUM(CASE WHEN verified = 0 THEN 1 ELSE 0 END) AS unverified
        FROM alerts WHERE created_at BETWEEN ? AND ? GROUP BY badge, type ORDER BY total DESC`
     )
-    .all(`${range.from} 00:00:00`, `${range.to} 23:59:59`)
+    .all(`${range.from} 00:00:00`, `${range.to} 23:59:59`))
     .map((a) => ({ badge: a.badge, type: a.type, total: Number(a.total), unverified: Number(a.unverified) }));
 
-  const first = db.prepare('SELECT MIN(created_ms) AS ms FROM events').get();
+  const first = await db.prepare('SELECT MIN(created_ms) AS ms FROM events').get();
 
   return {
     from: range.from,
