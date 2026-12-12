@@ -1,12 +1,31 @@
+# App + PostgreSQL. Para usar un servidor de base de datos externo, define DATABASE_URL en .env
+# y levanta solo la app:  docker compose up -d --build enlace --no-deps
 services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: enlace
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-enlace_local}
+      POSTGRES_DB: enlace_culiacan
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes: ["enlace-pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enlace -d enlace_culiacan"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   enlace:
     build: .
     ports: ["4000:4000"]
     env_file: [.env]
     environment:
-      DB_PATH: /data/enlace_culiacan.db
+      DATABASE_URL: ${DATABASE_URL:-postgres://enlace:${POSTGRES_PASSWORD:-enlace_local}@db:5432/enlace_culiacan}
       BACKUP_DIR: /data/respaldos
     volumes: ["enlace-data:/data"]
+    depends_on:
+      db: { condition: service_healthy, required: false }
     restart: unless-stopped
 volumes:
   enlace-data:
+  enlace-pg:

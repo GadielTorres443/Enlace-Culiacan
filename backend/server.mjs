@@ -16,7 +16,7 @@ import {
   stripCoords,
   SHARED_POINT_LABEL,
 } from './db.mjs';
-import { describeConnection } from './conexion.mjs';
+import { closeDb, describeConnection } from './conexion.mjs';
 import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1084,7 +1084,9 @@ const server = http.createServer(async (req, res) => {
         'X-Accel-Buffering': 'no',
         ...corsHeaders(req),
       });
-      res.write(`event: state\ndata: ${JSON.stringify(await getAllState())}\n\n`);
+      const firstState = await getAllState();
+      if (res.destroyed || req.destroyed) return;
+      res.write(`event: state\ndata: ${JSON.stringify(firstState)}\n\n`);
       sseClients.set(res, sub);
       req.on('close', () => {
         sseClients.delete(res);
@@ -2679,7 +2681,10 @@ const server = http.createServer(async (req, res) => {
     if (statusCode >= 500) {
       console.error('[API Error]', err);
     }
-    return sendJson(req, res, statusCode, { error: err.message || 'Error interno del servidor' });
+    // Los errores internos (SQL, red) no se muestran al cliente; quedan en el registro del servidor
+    return sendJson(req, res, statusCode, {
+      error: statusCode >= 500 ? 'Error interno del servidor' : err.message || 'Solicitud no válida',
+    });
   }
 });
 
@@ -2687,3 +2692,10 @@ server.listen(PORT, () => {
   console.log(`Enlace Culiacán API corriendo en http://localhost:${PORT}`);
   console.log(`Base de datos: ${describeConnection()}`);
 });
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close();
+    closeDb().finally(() => process.exit(0));
+  });
+}
