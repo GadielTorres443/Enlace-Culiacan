@@ -1993,6 +1993,7 @@ export default function PassengerApp({
               distanceKm={routeDistanceKm}
               permission={locationPermission}
               active={proximityAlertOn}
+              noUnits={allRouteBuses.length === 0}
               onToggle={toggleProximityAlert}
               onRequestLocation={() => onRequestLocation && onRequestLocation()}
             />
@@ -2021,9 +2022,6 @@ export default function PassengerApp({
                   fontSize: 'calc(0.75rem * var(--text-scale, 1))',
                   fontWeight: 800,
                   color: 'var(--ink)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
                 }}
               >
                 {gpsSummaryText}
@@ -2049,6 +2047,7 @@ export default function PassengerApp({
                 </div>
               )}
             </div>
+            {hasRealGps && (
             <button
               type="button"
               className={hasRealGps ? 'btn-soft' : 'btn-terra'}
@@ -2068,6 +2067,7 @@ export default function PassengerApp({
             >
               {hasRealGps ? 'Centrar' : 'Activar GPS'}
             </button>
+            )}
           </div>
 
           {isAllRoutesMode ? (
@@ -2197,26 +2197,6 @@ export default function PassengerApp({
             </>
           ) : (
             <>
-          {proximityTriggeredMsg && (
-            <div
-              role="status"
-              style={{
-                background: 'var(--ok-soft)',
-                color: 'var(--ok)',
-                border: '1px solid var(--ok)',
-                borderRadius: 11,
-                padding: '7px 10px',
-                fontSize: 'calc(0.75rem * var(--text-scale, 1))',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <BellRing size={15} style={{ flexShrink: 0 }} />
-              {proximityTriggeredMsg}
-            </div>
-          )}
 
           {/* Hero Next Bus ETA within 2 km OR Clear Nearest-Outside-Radius Notice */}
           {nextBus ? (

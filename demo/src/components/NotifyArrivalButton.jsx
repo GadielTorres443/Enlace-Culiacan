@@ -28,8 +28,9 @@ function useOnline() {
   return online;
 }
 
-function hint(distanceKm, permission, active, online) {
+function hint(distanceKm, permission, active, online, noUnits) {
   if (active && !online) return 'Sin conexión: no llegan posiciones nuevas; el aviso se retrasará.';
+  if (!active && noUnits) return 'Sin unidades en camino por ahora en esta ruta.';
   if (distanceKm === null) {
     if (active) return 'Sin ubicación por ahora; el aviso sigue activo.';
     if (permission === 'requesting') return 'Buscando tu ubicación…';
@@ -42,11 +43,10 @@ function hint(distanceKm, permission, active, online) {
     : `La ruta pasa a ${distanceText(distanceKm)}; acércate a 500 m.`;
 }
 
-export default function NotifyArrivalButton({ distanceKm, permission, active, onToggle, onRequestLocation }) {
+export default function NotifyArrivalButton({ distanceKm, permission, active, noUnits = false, onToggle }) {
   const near = distanceKm !== null && distanceKm <= NOTIFY_RADIUS_KM;
   const online = useOnline();
-  const note = hint(distanceKm, permission, active, online);
-  const needsGps = distanceKm === null && permission !== 'requesting';
+  const note = hint(distanceKm, permission, active, online, noUnits);
 
   return (
     <div className="notify-box">
@@ -54,7 +54,7 @@ export default function NotifyArrivalButton({ distanceKm, permission, active, on
         type="button"
         className={`notify-btn ${active ? 'on' : ''}`}
         onClick={onToggle}
-        disabled={!active && !near}
+        disabled={!active && (!near || noUnits)}
         aria-pressed={active}
       >
         {active ? <BellRing size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />}
@@ -63,11 +63,6 @@ export default function NotifyArrivalButton({ distanceKm, permission, active, on
       {note && (
         <div className="notify-note" role="status">
           <span>{note}</span>
-          {needsGps && (
-            <button type="button" className="notify-gps" onClick={onRequestLocation}>
-              Activar GPS
-            </button>
-          )}
         </div>
       )}
     </div>
