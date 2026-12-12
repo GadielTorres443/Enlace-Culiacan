@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ROUTES, normalizeText, projectPointOnRoute } from '../data/culiacanRoutes';
 import RouteLabel from './RouteLabel';
+import { api } from '../utils/api';
 import {
   STATUS_LABEL,
   extractRouteSegment,
@@ -64,6 +65,9 @@ export default function RouteDetourDrawer({
   const [direction, setDirection] = useState('ida');
   const [clicked, setClicked] = useState([]); // hasta 2 puntos sobre el trazo
   const [waypoints, setWaypoints] = useState([]);
+  const [detourPath, setDetourPath] = useState([]);
+  const [snapping, setSnapping] = useState(false);
+  const [snapOk, setSnapOk] = useState(true);
   const [reason, setReason] = useState('');
   const [startsLocal, setStartsLocal] = useState('');
   const [endsLocal, setEndsLocal] = useState('');
@@ -84,13 +88,19 @@ export default function RouteDetourDrawer({
   // Los manejadores del mapa leen siempre el estado más reciente
   const live = useRef({});
   live.current = { base, clicked, phase, waypoints };
+  const snapSeq = useRef(0);
+  const snapAbort = useRef(null);
 
   const resetWizard = useCallback(() => {
+    if (snapAbort.current) snapAbort.current.abort();
+    snapSeq.current += 1;
     setRouteId(null);
     setRouteSearch('');
     setDirection('ida');
     setClicked([]);
     setWaypoints([]);
+    setDetourPath([]);
+    setSnapping(false);
     setReason('');
     setStartsLocal('');
     setEndsLocal('');
@@ -99,8 +109,12 @@ export default function RouteDetourDrawer({
   }, []);
 
   const resetPoints = useCallback(() => {
+    if (snapAbort.current) snapAbort.current.abort();
+    snapSeq.current += 1;
     setClicked([]);
     setWaypoints([]);
+    setDetourPath([]);
+    setSnapping(false);
     setFormError('');
   }, []);
 
@@ -136,11 +150,48 @@ export default function RouteDetourDrawer({
     setWaypoints((prev) => prev.filter((_, i) => i !== idx));
   }, []);
 
-  // El trazo del desvío es exactamente lo que marca el administrador: líneas rectas de A por sus puntos hasta B
-  const detourPath = useMemo(
-    () => (closed.length >= 2 && waypoints.length > 0 ? [closed[0], ...waypoints, closed[closed.length - 1]] : []),
-    [closed, waypoints]
-  );
+  // Trayecto alterno por calles reales (si el servicio no responde, se traza en línea recta)
+  useEffect(() => {
+    if (closed.length < 2 || waypoints.length === 0) {
+      setDetourPath([]);
+      setSnapping(false);
+      return undefined;
+    }
+    const start = closed[0];
+    const end = closed[closed.length - 1];
+    const points = [start, ...waypoints, end];
+    if (snapAbort.current) snapAbort.current.abort();
+    const ctrl = new AbortController();
+    snapAbort.current = ctrl;
+    const seq = ++snapSeq.current;
+    setSnapping(true);
+    api
+      .snapRouteSegment(points, ctrl.signal)
+      .then((res) =>
+        Array.isArray(res?.coords) && res.coords.length >= 2
+          ? { coords: res.coords, ok: res.snapped !== false }
+          : { coords: points, ok: false }
+      )
+      .catch(() => ({ coords: points, ok: false }))
+      .then(({ coords, ok }) => {
+        if (ctrl.signal.aborted || snapSeq.current !== seq) return;
+        setDetourPath([start, ...coords, end]);
+        setSnapOk(ok);
+        setSnapping(false);
+      });
+    return () => ctrl.abort();
+  }, [closed, waypoints]);
+
+  useEffect(() => () => snapAbort.current?.abort(), []);
+
+  // Cada punto se pega al trazo ya ajustado a calles (así no queda flotando sobre una cuadra)
+  const shownWaypoints = useMemo(() => {
+    if (detourPath.length < 2) return waypoints;
+    return waypoints.map((pt) => {
+      const proj = projectPointOnRoute(pt, detourPath);
+      return proj.distToRouteKm <= 0.12 ? proj.snappedCoords : pt;
+    });
+  }, [waypoints, detourPath]);
 
   // Lo que el mapa dibuja: el asistente, o la vista previa de un desvío de la lista
   const previewDetour = useMemo(() => detours.find((d) => d.id === previewId) || null, [detours, previewId]);
@@ -152,8 +203,10 @@ export default function RouteDetourDrawer({
         closed,
         closedAnchors: closed.length >= 2 ? [closed[0], closed[closed.length - 1]] : clicked,
         direction,
-        waypoints,
+        // Los puntos se muestran sobre la calle por la que realmente pasa el trazo
+        waypoints: shownWaypoints,
         detourPath,
+        guide: snapping && closed.length >= 2 ? [closed[0], ...waypoints, closed[closed.length - 1]] : [],
         onMapClick: handleMapClick,
         onDragWaypoint: handleDragWaypoint,
         onRemoveWaypoint: handleRemoveWaypoint,
@@ -163,7 +216,7 @@ export default function RouteDetourDrawer({
       return { routeId: previewDetour.routeId, direction: previewDetour.direction, phase: 'preview', closed: previewDetour.closed, closedAnchors: [], waypoints: [], detourPath: previewDetour.detour };
     }
     return null;
-  }, [view, route, direction, phase, closed, clicked, waypoints, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
+  }, [view, route, direction, phase, closed, clicked, shownWaypoints, waypoints, snapping, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
 
   useEffect(() => {
     onEditorChange(editor);
@@ -201,6 +254,7 @@ export default function RouteDetourDrawer({
     const cleanReason = reason.replace(/\s+/g, ' ').trim();
     if (closed.length < 2) return setFormError('Marque en el mapa el inicio y el fin del tramo cerrado.');
     if (waypoints.length === 0 || detourPath.length < 2) return setFormError('Toque en el mapa las calles del desvío.');
+    if (snapping) return setFormError('Espere a que termine de trazarse el desvío por calles.');
     if (cleanReason.length < 3) return setFormError('Escriba el motivo del desvío (por ejemplo, obra o evento).');
     if (startsAt && endsAt && endsAt <= startsAt) return setFormError('El fin debe ser posterior al inicio.');
     if (endsAt && endsAt <= Date.now()) return setFormError('La fecha de fin ya pasó.');
@@ -485,8 +539,12 @@ export default function RouteDetourDrawer({
               <div className="remap-tip-box">
                 {phase !== 'detour'
                   ? 'Primero marque el tramo cerrado.'
+                  : snapping
+                  ? 'Trazando el desvío por calles y avenidas de Culiacán...'
+                  : !snapOk && waypoints.length > 0
+                  ? 'No se pudo ajustar a calles (sin respuesta del servicio): el desvío quedó en línea recta entre sus puntos. Mueva un punto para reintentar.'
                   : waypoints.length === 0
-                  ? 'Toque en el mapa cada punto por donde pasarán los camiones, desde A hasta B. El desvío se dibuja con líneas rectas entre sus puntos, tal como los marque.'
+                  ? 'Toque en el mapa las calles por donde pasarán los camiones, desde A hasta B. Se traza por vialidades reales.'
                   : `${waypoints.length} ${waypoints.length === 1 ? 'punto' : 'puntos'} · Arrastre un punto para moverlo o toque más para ajustar el trayecto.`}
               </div>
             </div>
@@ -550,12 +608,12 @@ export default function RouteDetourDrawer({
           <button
             type="button"
             className="btn-terra"
-            style={{ width: '100%', padding: '11px 14px', fontSize: 'calc(0.84rem * var(--text-scale, 1))', opacity: saving ? 0.6 : 1 }}
+            style={{ width: '100%', padding: '11px 14px', fontSize: 'calc(0.84rem * var(--text-scale, 1))', opacity: saving || snapping ? 0.6 : 1 }}
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || snapping}
           >
             <Save size={16} />
-            {saving ? 'Guardando desvío...' : publishNow ? 'Publicar desvío' : 'Guardar desvío'}
+            {saving ? 'Guardando desvío...' : snapping ? 'Trazando desvío...' : publishNow ? 'Publicar desvío' : 'Guardar desvío'}
           </button>
         </div>
       )}
