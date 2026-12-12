@@ -395,14 +395,11 @@ export default function CityMap({
     if (!layer || !mapRef.current) return;
     layer.clearLayers();
     if (!detourEditor) return;
-    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], guide = [], phase = 'closed' } = detourEditor;
+    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], phase = 'closed' } = detourEditor;
 
     if (closed.length >= 2) {
       L.polyline(closed, { color: '#ffffff', weight: 9, opacity: 0.95, interactive: false }).addTo(layer);
       L.polyline(closed, { color: '#dc2626', weight: 5.5, opacity: 1, interactive: false }).addTo(layer);
-    }
-    if (guide.length >= 2) {
-      L.polyline(guide, { color: '#7c3aed', weight: 3, opacity: 0.55, dashArray: '2 8', interactive: false }).addTo(layer);
     }
     if (detourPath.length >= 2) {
       L.polyline(detourPath, { color: '#ffffff', weight: 8.5, opacity: 0.9, interactive: false }).addTo(layer);
