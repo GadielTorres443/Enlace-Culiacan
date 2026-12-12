@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   FlaskConical,
+  RefreshCw,
 } from 'lucide-react';
 import { ROUTES, normalizeText, projectPointOnRoute } from '../data/culiacanRoutes';
 import RouteLabel from './RouteLabel';
@@ -68,6 +69,7 @@ export default function RouteDetourDrawer({
   const [detourPath, setDetourPath] = useState([]);
   const [snapping, setSnapping] = useState(false);
   const [snapOk, setSnapOk] = useState(true);
+  const [retryTick, setRetryTick] = useState(0);
   const [reason, setReason] = useState('');
   const [startsLocal, setStartsLocal] = useState('');
   const [endsLocal, setEndsLocal] = useState('');
@@ -155,6 +157,7 @@ export default function RouteDetourDrawer({
     if (closed.length < 2 || waypoints.length === 0) {
       setDetourPath([]);
       setSnapping(false);
+      setSnapOk(true);
       return undefined;
     }
     const start = closed[0];
@@ -175,12 +178,13 @@ export default function RouteDetourDrawer({
       .catch(() => ({ coords: points, ok: false }))
       .then(({ coords, ok }) => {
         if (ctrl.signal.aborted || snapSeq.current !== seq) return;
-        setDetourPath([start, ...coords, end]);
+        // Sin servicio de calles no se deja una recta: se avisa y se permite reintentar
+        setDetourPath(ok ? [start, ...coords, end] : []);
         setSnapOk(ok);
         setSnapping(false);
       });
     return () => ctrl.abort();
-  }, [closed, waypoints]);
+  }, [closed, waypoints, retryTick]);
 
   useEffect(() => () => snapAbort.current?.abort(), []);
 
@@ -206,7 +210,7 @@ export default function RouteDetourDrawer({
         // Los puntos se muestran sobre la calle por la que realmente pasa el trazo
         waypoints: shownWaypoints,
         detourPath,
-        guide: snapping && closed.length >= 2 ? [closed[0], ...waypoints, closed[closed.length - 1]] : [],
+        guide: (snapping || !snapOk) && closed.length >= 2 && waypoints.length > 0 ? [closed[0], ...waypoints, closed[closed.length - 1]] : [],
         onMapClick: handleMapClick,
         onDragWaypoint: handleDragWaypoint,
         onRemoveWaypoint: handleRemoveWaypoint,
@@ -216,7 +220,7 @@ export default function RouteDetourDrawer({
       return { routeId: previewDetour.routeId, direction: previewDetour.direction, phase: 'preview', closed: previewDetour.closed, closedAnchors: [], waypoints: [], detourPath: previewDetour.detour };
     }
     return null;
-  }, [view, route, direction, phase, closed, clicked, shownWaypoints, waypoints, snapping, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
+  }, [view, route, direction, phase, closed, clicked, shownWaypoints, waypoints, snapping, snapOk, detourPath, previewDetour, handleMapClick, handleDragWaypoint, handleRemoveWaypoint]);
 
   useEffect(() => {
     onEditorChange(editor);
@@ -255,6 +259,7 @@ export default function RouteDetourDrawer({
     if (closed.length < 2) return setFormError('Marque en el mapa el inicio y el fin del tramo cerrado.');
     if (waypoints.length === 0 || detourPath.length < 2) return setFormError('Toque en el mapa las calles del desvío.');
     if (snapping) return setFormError('Espere a que termine de trazarse el desvío por calles.');
+    if (!snapOk) return setFormError('No se pudo trazar el desvío por calles. Pulse Reintentar.');
     if (cleanReason.length < 3) return setFormError('Escriba el motivo del desvío (por ejemplo, obra o evento).');
     if (startsAt && endsAt && endsAt <= startsAt) return setFormError('El fin debe ser posterior al inicio.');
     if (endsAt && endsAt <= Date.now()) return setFormError('La fecha de fin ya pasó.');
@@ -542,11 +547,16 @@ export default function RouteDetourDrawer({
                   : snapping
                   ? 'Trazando el desvío por calles y avenidas de Culiacán...'
                   : !snapOk && waypoints.length > 0
-                  ? 'No se pudo ajustar a calles (sin respuesta del servicio): el desvío quedó en línea recta entre sus puntos. Mueva un punto para reintentar.'
+                  ? 'No se pudo trazar el desvío por calles (el servicio de calles no respondió). La línea punteada es solo una guía.'
                   : waypoints.length === 0
                   ? 'Toque en el mapa las calles por donde pasarán los camiones, desde A hasta B. Se traza por vialidades reales.'
                   : `${waypoints.length} ${waypoints.length === 1 ? 'punto' : 'puntos'} · Arrastre un punto para moverlo o toque más para ajustar el trayecto.`}
               </div>
+              {!snapping && !snapOk && waypoints.length > 0 && (
+                <button type="button" className="btn-soft" style={{ padding: '6px 10px', ...small, marginTop: 6 }} onClick={() => setRetryTick((n) => n + 1)}>
+                  <RefreshCw size={12} /> Reintentar trazado
+                </button>
+              )}
             </div>
 
             <div className={`detour-step${phase === 'detour' && waypoints.length > 0 ? ' current' : ''}`}>
