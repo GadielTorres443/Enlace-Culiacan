@@ -38,6 +38,7 @@ import RouteSearchSelect from './RouteSearchSelect';
 import AppSelect from './AppSelect';
 import usePresence from '../hooks/usePresence';
 import SettingsPanel from './SettingsPanel';
+import SettingsSection from './SettingsSection';
 import { appScope } from '../hooks/useAppPrefs';
 import {
   ROUTES,
@@ -869,7 +870,7 @@ export default function DriverApp({
       onToggleDarkMode={() => setNightMode((v) => !v)}
       className={className}
     >
-      <div className="gov-submenu-heading" style={{ padding: '4px 0 0' }}>Presentación</div>
+      <SettingsSection id="demo" title="Modo DEMO" summary={demo ? 'Activado · sin enviar datos' : 'Apagado'} icon={<FlaskConical size={16} />}>
       <div className="gov-demo-toggle-row">
         <div style={{ minWidth: 0 }}>
           <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink)' }}>
@@ -891,6 +892,7 @@ export default function DriverApp({
           <span className="toggle-thumb" />
         </button>
       </div>
+      </SettingsSection>
     </SettingsPanel>
   );
 

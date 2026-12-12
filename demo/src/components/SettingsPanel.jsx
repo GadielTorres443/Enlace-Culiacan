@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { SlidersHorizontal, Type, Contrast, Volume2, Sun, Moon } from 'lucide-react';
+import { SlidersHorizontal, Type, Contrast, Volume2, Sun, Moon, Palette, Accessibility } from 'lucide-react';
 import { CULIACAN_THEMES } from '../data/culiacanThemes';
 import { speakText } from '../utils/accessibility';
 import { withThemeFade } from '../utils/themeFade';
 import ColorPicker from './ColorPicker';
 import usePresence from '../hooks/usePresence';
+import SettingsSection, { SettingsAccordionContext } from './SettingsSection';
 
 // Botón "Ajustes" propio de cada app. El menú se monta dentro del marco de esa app
 // (teléfono o panel lateral del admin), así nunca se sale de él.
@@ -19,6 +20,7 @@ export default function SettingsPanel({
   children,
 }) {
   const [host, setHost] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
   const open = Boolean(host);
@@ -64,6 +66,16 @@ export default function SettingsPanel({
     };
   }, [open]);
 
+  // Al cerrar Ajustes, todos los submenús vuelven a quedar plegados.
+  useEffect(() => {
+    if (!presence.mounted) setOpenId(null);
+  }, [presence.mounted]);
+
+  const accordion = useMemo(
+    () => ({ openId, toggle: (id) => setOpenId((cur) => (cur === id ? null : id)) }),
+    [openId]
+  );
+
   const toggleOpen = () => {
     if (open) {
       setHost(null);
@@ -92,7 +104,8 @@ export default function SettingsPanel({
       {presence.mounted && portalHost &&
         createPortal(
           <div ref={popoverRef} className={`a11y-popover app-settings-popover${presence.closing ? ' is-closing' : ''}`} role="dialog" aria-label="Ajustes">
-            <div className="gov-submenu-heading" style={{ padding: 0 }}>Apariencia</div>
+            <SettingsAccordionContext.Provider value={accordion}>
+              <SettingsSection id="apariencia" title="Apariencia y colores" summary={`${activeTheme.name} · ${darkMode ? 'Oscuro' : 'Claro'}`} icon={<Palette size={16} />}>
             <div className="theme-mini-block">
               <div className="theme-mini-label">
                 Tema Culiacán
@@ -154,7 +167,8 @@ export default function SettingsPanel({
               </button>
             </div>
 
-            <div className="gov-submenu-heading" style={{ padding: '4px 0 0' }}>Accesibilidad</div>
+              </SettingsSection>
+              <SettingsSection id="accesibilidad" title="Accesibilidad y lectura" summary="Texto, contraste y voz" icon={<Accessibility size={16} />}>
             <button
               type="button"
               className={`a11y-option ${largeText ? 'active' : ''}`}
@@ -193,7 +207,9 @@ export default function SettingsPanel({
               <span>{voiceEnabled ? 'Activado' : 'Apagado'}</span>
             </button>
 
-            {children}
+              </SettingsSection>
+              {children}
+            </SettingsAccordionContext.Provider>
           </div>,
           portalHost
         )}

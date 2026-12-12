@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BellRing, Vibrate, Smartphone } from 'lucide-react';
+import SettingsSection from './SettingsSection';
 import { notificationStatus, requestNotificationPermission } from '../utils/platform';
 
 const MINUTE_OPTIONS = [3, 5, 8];
@@ -53,8 +54,12 @@ export default function ArrivalSettings({ prefs, onChange }) {
   };
 
   return (
-    <>
-      <div className="gov-submenu-heading" style={{ padding: '4px 0 0' }}>Avisos de llegada</div>
+    <SettingsSection
+      id="avisos"
+      title="Avisos de llegada"
+      summary={`Aviso a ${prefs.minutes} min · ${systemOn ? 'con notificación' : 'solo en la app'}`}
+      icon={<BellRing size={16} />}
+    >
       <div className="arrival-minutes" role="group" aria-label="Avisarme cuando falten">
         <span>Avisarme cuando falten</span>
         {MINUTE_OPTIONS.map((m) => (
@@ -91,6 +96,6 @@ export default function ArrivalSettings({ prefs, onChange }) {
           ? 'Las notificaciones están bloqueadas en el navegador; verás el aviso dentro de la app.'
           : 'Elige una ruta cercana y toca «Recibir notificación». La app debe seguir abierta.'}
       </small>
-    </>
+    </SettingsSection>
   );
 }

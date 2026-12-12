@@ -35,6 +35,7 @@ import CityMap from './CityMap';
 import ReportsPanel from './ReportsPanel';
 import RouteRemapDrawer from './RouteRemapDrawer';
 import SettingsPanel from './SettingsPanel';
+import SettingsSection from './SettingsSection';
 import usePresence from '../hooks/usePresence';
 import {
   ROUTES,
@@ -1192,7 +1193,7 @@ export default function GovDashboard({
                     color: demoMode ? 'var(--warn)' : undefined,
                   }}
                 >
-                  <div className="gov-submenu-heading" style={{ padding: '4px 0 0' }}>Presentación</div>
+                  <SettingsSection id="demo" title="Modo DEMO y escenarios" summary={demoMode ? (optimizedMode ? 'Activado · Con Enlace Culiacán' : 'Activado · Sin Control') : 'Apagado'} icon={<FlaskConical size={16} />}>
                   <div className="gov-demo-toggle-row">
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'calc(0.8rem * var(--text-scale, 1))', color: 'var(--ink)' }}>
@@ -1225,6 +1226,7 @@ export default function GovDashboard({
                       {optimizedMode ? 'Con Enlace Culiacán' : 'Sin Control'}
                     </button>
                   )}
+                  </SettingsSection>
                 </SettingsPanel>
 
                 {govUser && (
