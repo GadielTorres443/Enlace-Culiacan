@@ -24,7 +24,7 @@ Por defecto la plataforma opera en **Modo Operación Real** (sin unidades simula
 6. [Temas de color, modo oscuro y accesibilidad](#6-temas-de-color-modo-oscuro-y-accesibilidad)
 7. [Ahorro de datos móviles y PWA](#7-ahorro-automático-de-datos-móviles-y-pwa)
 8. [Referencia de la API](#8-referencia-de-endpoints-de-la-api)
-9. [Base de datos SQLite](#9-base-de-datos-sqlite)
+9. [Base de datos PostgreSQL](#9-base-de-datos-postgresql)
 10. [Preferencias guardadas en el navegador](#10-preferencias-guardadas-en-el-navegador)
 11. [Instalación y ejecución](#11-instalación-y-ejecución)
 12. [Guía para presentar la demo](#12-guía-para-presentar-la-demo)
@@ -224,7 +224,7 @@ flowchart LR
 - **Submenú `⋮`:**
   - **Apariencia:** tira de 5 temas de Culiacán e interruptor de **Modo oscuro** del panel.
   - **Exportar reportes oficiales:** padrón de operadores (CSV), paradas (CSV y GeoJSON), bitácora de alertas (CSV) e **Imprimir resumen (PDF)** con `window.print()`.
-  - **Presentación (temporal): Modo DEMO** — simula unidades en las 47 rutas solo en memoria del navegador, sin escribir alertas simuladas en SQLite.
+  - **Presentación (temporal): Modo DEMO** — simula unidades en las 47 rutas solo en memoria del navegador, sin escribir alertas simuladas en la base.
 
 ### 5.5 Mapa reutilizable (`CityMap.jsx`) y panel deslizable (`DraggableSheet.jsx`)
 
