@@ -60,6 +60,7 @@ describe('Desvíos de ruta', () => {
       [{ ...base, detour: [DETOUR[0]] }, /desvío necesita/],
       [{ ...base, closed: [[24.9, -107.5], [24.91, -107.5]] }, /sobre el trazo/],
       [{ ...base, detour: [[CLOSED[0][0] + 0.02, CLOSED[0][1]], DETOUR.at(-1)] }, /empezar donde/],
+      [{ ...base, detour: CLOSED }, /pasa por el tramo cerrado/],
       [{ ...base, endsAt: Date.now() - HOUR }, /ya pasó/],
       [{ ...base, startsAt: Date.now() + 2 * HOUR, endsAt: Date.now() + HOUR }, /posterior/],
       [{ ...base, startsAt: 'no-es-fecha' }, /no es válida/],

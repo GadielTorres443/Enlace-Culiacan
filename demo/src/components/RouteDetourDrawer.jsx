@@ -70,6 +70,7 @@ export default function RouteDetourDrawer({
   const [snapping, setSnapping] = useState(false);
   const [snapOk, setSnapOk] = useState(true);
   const [retryTick, setRetryTick] = useState(0);
+  const [overlapM, setOverlapM] = useState(0); // metros del desvío que aún recorren el tramo cerrado
   const [respectOneWay, setRespectOneWay] = useState(false);
   const [reason, setReason] = useState('');
   const [startsLocal, setStartsLocal] = useState('');
@@ -159,6 +160,7 @@ export default function RouteDetourDrawer({
       setDetourPath([]);
       setSnapping(false);
       setSnapOk(true);
+      setOverlapM(0);
       return undefined;
     }
     const start = closed[0];
@@ -170,18 +172,19 @@ export default function RouteDetourDrawer({
     const seq = ++snapSeq.current;
     setSnapping(true);
     api
-      .snapRouteSegment(points, ctrl.signal, respectOneWay ? 'car' : 'foot')
+      .snapRouteSegment(points, ctrl.signal, respectOneWay ? 'car' : 'foot', closed)
       .then((res) =>
         Array.isArray(res?.coords) && res.coords.length >= 2
-          ? { coords: res.coords, ok: res.snapped !== false }
-          : { coords: points, ok: false }
+          ? { coords: res.coords, ok: res.snapped !== false, overlap: res.avoidsClosed === false ? Math.round((res.overlapKm || 0) * 1000) : 0 }
+          : { coords: points, ok: false, overlap: 0 }
       )
-      .catch(() => ({ coords: points, ok: false }))
-      .then(({ coords, ok }) => {
+      .catch(() => ({ coords: points, ok: false, overlap: 0 }))
+      .then(({ coords, ok, overlap }) => {
         if (ctrl.signal.aborted || snapSeq.current !== seq) return;
         // Sin servicio de calles no se deja una recta: se avisa y se permite reintentar
         setDetourPath(ok ? [start, ...coords, end] : []);
         setSnapOk(ok);
+        setOverlapM(ok ? overlap : 0);
         setSnapping(false);
       });
     return () => ctrl.abort();
@@ -260,6 +263,7 @@ export default function RouteDetourDrawer({
     if (closed.length < 2) return setFormError('Marque en el mapa el inicio y el fin del tramo cerrado.');
     if (waypoints.length === 0 || detourPath.length < 2) return setFormError('Toque en el mapa las calles del desvío.');
     if (snapping) return setFormError('Espere a que termine de trazarse el desvío por calles.');
+    if (overlapM > 0) return setFormError('El desvío todavía pasa por el tramo cerrado. Mueva o agregue puntos para rodearlo.');
     if (!snapOk) return setFormError('No se pudo trazar el desvío por calles. Pulse Reintentar.');
     if (cleanReason.length < 3) return setFormError('Escriba el motivo del desvío (por ejemplo, obra o evento).');
     if (startsAt && endsAt && endsAt <= startsAt) return setFormError('El fin debe ser posterior al inicio.');
@@ -549,6 +553,8 @@ export default function RouteDetourDrawer({
                   ? 'Trazando el desvío por calles y avenidas de Culiacán...'
                   : !snapOk && waypoints.length > 0
                   ? 'No se pudo trazar el desvío por calles (el servicio de calles no respondió). La línea punteada es solo una guía.'
+                  : overlapM > 0
+                  ? `El trazo aún recorre unos ${overlapM} m del tramo cerrado (en rojo). Mueva o agregue puntos para rodearlo por otra calle.`
                   : waypoints.length === 0
                   ? 'Toque en el mapa las calles por donde pasarán los camiones, desde A hasta B. Se traza por vialidades reales.'
                   : `${waypoints.length} ${waypoints.length === 1 ? 'punto' : 'puntos'} · Arrastre un punto para moverlo o toque más para ajustar el trayecto.`}

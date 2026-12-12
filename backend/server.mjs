@@ -1102,6 +1102,75 @@ function parseOptionalMs(value) {
   return { given: true, ms: Math.round(ms) };
 }
 
+// Largo (km) del trayecto que recorre el tramo cerrado. Se ignoran los extremos del cierre (el desvío nace y muere ahí).
+const DETOUR_OVERLAP_TOL_KM = 0.012;
+const DETOUR_END_GUARD_KM = 0.06;
+const DETOUR_MAX_OVERLAP_KM = 0.05;
+function detourOverlapKm(path, closed) {
+  if (!Array.isArray(path) || path.length < 2 || !Array.isArray(closed) || closed.length < 2) return 0;
+  const first = closed[0];
+  const last = closed[closed.length - 1];
+  const STEP_KM = 0.01;
+  let total = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const segKm = getDistanceKm(a, b);
+    const n = Math.max(1, Math.ceil(segKm / STEP_KM));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (getDistanceKm(pt, first) <= DETOUR_END_GUARD_KM || getDistanceKm(pt, last) <= DETOUR_END_GUARD_KM) continue;
+      if (getPointToPolylineDistanceKm(pt, closed) <= DETOUR_OVERLAP_TOL_KM) total += segKm / n;
+    }
+  }
+  return total;
+}
+
+// Ruta por calles tramo a tramo, eligiendo entre las alternativas la que no pasa por el tramo cerrado
+async function snapAvoidingClosed(points, avoid, profile) {
+  const host = profile === 'foot' ? 'routed-foot' : 'routed-car';
+  const full = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b] = [points[i], points[i + 1]];
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    let json;
+    try {
+      const url =
+        `https://routing.openstreetmap.de/${host}/route/v1/driving/${a[1].toFixed(5)},${a[0].toFixed(5)};${b[1].toFixed(5)},${b[0].toFixed(5)}` +
+        '?overview=full&geometries=geojson&alternatives=3&continue_straight=false';
+      const r = await fetch(url, { headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' }, signal: ctrl.signal });
+      if (!r.ok) return null;
+      json = await r.json();
+    } finally {
+      clearTimeout(timer);
+    }
+    const cands = (json?.routes || [])
+      .map((rt) => {
+        const coords = sanitizeCoordList((rt?.geometry?.coordinates || []).map(([ln, lt]) => [lt, ln]), 1500);
+        return { coords, dist: Number(rt?.distance) || Infinity, overlap: detourOverlapKm(coords, avoid) };
+      })
+      .filter((c) => c.coords.length >= 2);
+    if (!cands.length) return null;
+    cands.sort((x, y) => {
+      const xBad = x.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
+      const yBad = y.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
+      if (xBad !== yBad) return xBad - yBad;
+      return xBad ? x.overlap - y.overlap : x.dist - y.dist;
+    });
+    full.push(...(full.length ? cands[0].coords.slice(1) : cands[0].coords));
+  }
+  const overlapKm = detourOverlapKm(full, avoid);
+  return {
+    coords: full,
+    distanceKm: computePolylineLengthKm(full),
+    snapped: true,
+    overlapKm: Number(overlapKm.toFixed(3)),
+    avoidsClosed: overlapKm <= DETOUR_MAX_OVERLAP_KM,
+  };
+}
+
 function detourGeometryError(base, closed, detour) {
   if (closed.length < 2) return 'El tramo cerrado necesita al menos 2 puntos válidos dentro de Culiacán.';
   if (detour.length < 2) return 'El desvío necesita al menos 2 puntos válidos dentro de Culiacán.';
@@ -1111,6 +1180,9 @@ function detourGeometryError(base, closed, detour) {
   const startsOk = getDistanceKm(detour[0], closed[0]) <= DETOUR_MAX_GAP_KM;
   const endsOk = getDistanceKm(detour[detour.length - 1], closed[closed.length - 1]) <= DETOUR_MAX_GAP_KM;
   if (!startsOk || !endsOk) return 'El desvío debe empezar donde inicia el cierre y terminar donde termina.';
+  if (detourOverlapKm(detour, closed) > DETOUR_MAX_OVERLAP_KM) {
+    return 'El desvío pasa por el tramo cerrado. Mueva o agregue puntos para rodearlo.';
+  }
   return null;
 }
 
@@ -1359,6 +1431,18 @@ const server = http.createServer(async (req, res) => {
         distanceKm: computePolylineLengthKm(cleanPoints),
         snapped: false,
       };
+
+      // Con `avoid` (el tramo cerrado) se busca, en cada tramo, una alternativa que no lo recorra
+      const avoid = sanitizeCoordList(body.avoid, 1500);
+      if (avoid.length >= 2) {
+        try {
+          const out = await snapAvoidingClosed(cleanPoints, avoid, snapProfile);
+          if (out) return sendJson(req, res, 200, out);
+        } catch {
+          // Graceful fallback to straight polyline
+        }
+        return sendJson(req, res, 200, fallbackRes);
+      }
 
       try {
         const ctrl = new AbortController();
