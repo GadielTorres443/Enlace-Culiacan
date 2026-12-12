@@ -434,7 +434,7 @@ export default function PassengerApp({
       .filter((b) => b.approaching && b.eta !== null)
       .sort((a, b) => a.eta - b.eta)[0];
     if (!candidate) return;
-    if (candidate.eta <= arrivalPrefs.minutes || candidate.distKm <= 0.5) {
+    if (candidate.eta <= arrivalPrefs.minutes || (candidate.streetDistKm != null && candidate.streetDistKm <= 0.5)) {
       const key = `${activeRoute.id}:${candidate.id}`;
       if (lastAlertBusKeyRef.current !== key) {
         lastAlertBusKeyRef.current = key;
@@ -1772,6 +1772,7 @@ export default function PassengerApp({
           peekSummary={peekSummary}
           midHeight={SHEET_MID_HEIGHT}
           onHeightChange={setSheetHeight}
+          resetScrollKey={activeRouteKey}
         >
           {/* Prominent "¿A dónde vas?" Direct Trigger OR Complete Turn-by-Turn Active Trip Card */}
           {activeTrip ? (
@@ -2084,9 +2085,6 @@ export default function PassengerApp({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontWeight: 800, fontSize: 'calc(0.84rem * var(--text-scale, 1))', color: 'var(--terra-900)' }}>
                     Red completa de Culiacán ({ROUTES.length} rutas)
-                  </span>
-                  <span className="pill-badge ok" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                    Sin unidades
                   </span>
                 </div>
                 <span style={{ color: 'var(--ink-soft)', fontSize: 'calc(0.75rem * var(--text-scale, 1))', lineHeight: 1.4 }}>

@@ -164,7 +164,7 @@ export default function SettingsPanel({
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Type size={16} /> Texto grande (A+)
               </span>
-              <span>{largeText ? 'ON' : 'OFF'}</span>
+              <span>{largeText ? 'Activado' : 'Apagado'}</span>
             </button>
             <button
               type="button"
@@ -175,7 +175,7 @@ export default function SettingsPanel({
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Contrast size={16} /> Alto contraste AAA
               </span>
-              <span>{highContrast ? 'ON' : 'OFF'}</span>
+              <span>{highContrast ? 'Activado' : 'Apagado'}</span>
             </button>
             <button
               type="button"
@@ -190,7 +190,7 @@ export default function SettingsPanel({
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Volume2 size={16} /> Lectura por voz
               </span>
-              <span>{voiceEnabled ? 'ON' : 'OFF'}</span>
+              <span>{voiceEnabled ? 'Activado' : 'Apagado'}</span>
             </button>
 
             {children}

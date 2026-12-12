@@ -4921,9 +4921,25 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   color: var(--ink-muted);
   cursor: not-allowed;
 }
-.app-scope.high-contrast .notify-btn:not(:disabled) {
+.app-scope.high-contrast .notify-btn:not(:disabled):not(.on) {
   background: #ffd700;
   color: #000000;
+}
+.app-scope.high-contrast .notify-btn.on {
+  background: #000000;
+  border: 2px solid #ffd700;
+  color: #ffd700;
+}
+.a11y-option.arrival-option.active {
+  border-color: var(--terra-800);
+  background: var(--terra-50);
+  color: var(--terra-900);
+}
+.btn-access:disabled {
+  background: rgba(128, 128, 128, 0.18);
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  color: var(--ink-muted);
+  opacity: 1;
 }
 .notify-note {
   display: flex;

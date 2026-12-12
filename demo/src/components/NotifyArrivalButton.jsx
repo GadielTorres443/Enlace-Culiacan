@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, BellRing } from 'lucide-react';
 import { getPointToPolylineDistanceKm } from '../data/culiacanRoutes';
 
@@ -13,7 +13,23 @@ export function distanceToRouteKm(coords, route) {
 
 const distanceText = (km) => (km < 1 ? `${Math.ceil((km * 1000) / 10) * 10} m` : `${km.toFixed(1)} km`);
 
-function hint(distanceKm, permission, active) {
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
+
+function hint(distanceKm, permission, active, online) {
+  if (active && !online) return 'Sin conexión: no llegan posiciones nuevas; el aviso se retrasará.';
   if (distanceKm === null) {
     if (active) return 'Sin ubicación por ahora; el aviso sigue activo.';
     if (permission === 'requesting') return 'Buscando tu ubicación…';
@@ -28,7 +44,8 @@ function hint(distanceKm, permission, active) {
 
 export default function NotifyArrivalButton({ distanceKm, permission, active, onToggle, onRequestLocation }) {
   const near = distanceKm !== null && distanceKm <= NOTIFY_RADIUS_KM;
-  const note = hint(distanceKm, permission, active);
+  const online = useOnline();
+  const note = hint(distanceKm, permission, active, online);
   const needsGps = distanceKm === null && permission !== 'requesting';
 
   return (
@@ -41,7 +58,7 @@ export default function NotifyArrivalButton({ distanceKm, permission, active, on
         aria-pressed={active}
       >
         {active ? <BellRing size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />}
-        {active ? 'Te avisaremos · Cancelar' : 'Recibir notificación'}
+        {active ? (online ? 'Te avisaremos · Cancelar' : 'Aviso activo sin conexión · Cancelar') : 'Recibir notificación'}
       </button>
       {note && (
         <div className="notify-note" role="status">

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 /**
@@ -12,8 +12,14 @@ export default function DraggableSheet({
   onHeightChange,
   peekSummary,
   onCollapsedChange,
+  resetScrollKey,
   children,
 }) {
+  const bodyRef = useRef(null);
+  // Al cambiar de contenido (p. ej. otra ruta) el panel vuelve al inicio
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [resetScrollKey]);
   // Posiciones de menor a mayor altura
   const snaps = midHeight
     ? [collapsedHeight, midHeight, expandedHeight]
@@ -128,7 +134,7 @@ export default function DraggableSheet({
       </button>
 
       {/* Content switches cleanly to compact peek header when collapsed */}
-      <div className="sheet-scroll-body">
+      <div className="sheet-scroll-body" ref={bodyRef}>
         {isCollapsed && dragHeight === null && peekSummary ? peekSummary : children}
       </div>
     </div>

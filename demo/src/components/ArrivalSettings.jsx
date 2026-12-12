@@ -27,7 +27,7 @@ export function saveArrivalPrefs(prefs) {
 
 function Option({ active, onClick, icon, label, value }) {
   return (
-    <button type="button" className={`a11y-option ${active ? 'active' : ''}`} onClick={onClick} aria-pressed={active}>
+    <button type="button" className={`a11y-option arrival-option ${active ? 'active' : ''}`} onClick={onClick} aria-pressed={active}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {icon} {label}
       </span>
@@ -74,22 +74,22 @@ export default function ArrivalSettings({ prefs, onChange }) {
         onClick={() => set({ sound: !prefs.sound })}
         icon={<Vibrate size={16} />}
         label="Sonido y vibración"
-        value={prefs.sound ? 'ON' : 'OFF'}
+        value={prefs.sound ? 'Activado' : 'Apagado'}
       />
       <Option
         active={systemOn}
         onClick={toggleSystem}
         icon={<Smartphone size={16} />}
         label="Notificación del teléfono"
-        value={systemOn ? 'ON' : 'OFF'}
+        value={systemOn ? 'Activado' : 'Apagado'}
       />
       <small className="arrival-note">
         <BellRing size={12} aria-hidden="true" />
         {permission === 'unsupported'
-          ? 'Este navegador no permite notificaciones; verá el aviso dentro de la app.'
+          ? 'Este navegador no permite notificaciones; verás el aviso dentro de la app.'
           : permission === 'denied'
-          ? 'Las notificaciones están bloqueadas en el navegador; verá el aviso dentro de la app.'
-          : 'Elija una ruta cercana y toque «Recibir notificación». La app debe seguir abierta.'}
+          ? 'Las notificaciones están bloqueadas en el navegador; verás el aviso dentro de la app.'
+          : 'Elige una ruta cercana y toca «Recibir notificación». La app debe seguir abierta.'}
       </small>
     </>
   );
