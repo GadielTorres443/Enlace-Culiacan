@@ -10,7 +10,7 @@
 
 Por defecto la plataforma opera en **Modo Operación Real** (sin unidades simuladas). Existe un **Modo DEMO** temporal (apagado por defecto, en el submenú `⋮` del Panel de Administración) pensado solo para presentaciones.
 
-> Documentos relacionados: [PROPUESTA.md](PROPUESTA.md) (propuesta institucional) y `Resumen_Ejecutivo_Enlace_Culiacan.pdf` (resumen de 1 página para Gobierno).
+> Documentos relacionados: [CONTEXTO.md](CONTEXTO.md) (todo lo cambiado hasta hoy), [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md) (errores corregidos y pendientes), [PROPUESTA.md](PROPUESTA.md) (propuesta institucional) y `Resumen_Ejecutivo_Enlace_Culiacan.pdf` (resumen de 1 página para Gobierno).
 
 ---
 
@@ -301,6 +301,8 @@ El ahorro funciona de forma **automática y sin botones**, y aplica **únicament
 
 Todas las rutas están en `backend/server.mjs`. «Auth Admin» significa que requiere el token `Bearer` del Panel de Administración. «Chofer o Admin» significa que acepta el token del propio operador (encabezado `X-Driver-Token`, emitido al registrarse o recuperar el perfil) o una sesión del panel.
 
+**Validaciones del servidor:** `routeId` debe ser una de las 47 rutas oficiales (registro, perfil, turno y reportes de espera) y el código y nombre de la ruta salen del catálogo; los textos libres se limpian y recortan; las unidades fuera de turno no publican su posición (`lat`, `lng`, `heading` y `speedKmh` salen en `null` en lo público).
+
 Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen nombre completo, apellidos, teléfono ni licencia de los operadores; solo el nombre de pila, unidad, placas, ruta y estado en vivo.
 
 | Método | Ruta | Auth Admin | Descripción |
@@ -329,11 +331,11 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | `PATCH` | `/api/drivers/:id/ac` | Chofer o Admin | Activa o desactiva el aire acondicionado de la unidad. |
 | `POST` | `/api/drivers/recover` | No | Recupera perfil por licencia o número económico **más** los últimos 4 dígitos del teléfono; emite un `driverToken` nuevo y desvincula el dispositivo anterior. |
 | `PATCH` | `/api/drivers/:id` | Chofer o Admin | Actualiza datos personales, unidad, placas, ruta o accesibilidad. |
-| `PATCH` | `/api/drivers/:id/location` | Chofer o Admin | Recibe GPS, calcula rumbo, detecta desvío (> 350 m) y empalmes (< 450 m), guarda historial cada 25 s y emite `loc`. Soporta `?compact=1`. |
+| `PATCH` | `/api/drivers/:id/location` | Chofer o Admin | Recibe GPS (solo en turno: fuera de turno responde `ignored` y no lo guarda ni lo publica), calcula rumbo, detecta desvío (> 350 m) y empalmes (< 450 m), guarda historial cada 25 s y emite `loc`. Soporta `?compact=1`. |
 | `PATCH` | `/api/drivers/:id/heartbeat` | Chofer o Admin | Mantiene viva la señal sin mover coordenadas. |
 | `GET` | `/api/drivers/:id/history` | Chofer o Admin | Hasta 120 puntos GPS recientes. |
 | `PATCH` | `/api/drivers/:id/emergency` | Chofer o Admin | Activa o finaliza el **SOS**. |
-| `PATCH` | `/api/drivers/:id/ramp` | No para solicitar; Chofer o Admin para confirmar | Registra solicitud de rampa ♿ o confirma asistencia. |
+| `PATCH` | `/api/drivers/:id/ramp` | No para solicitar; Chofer o Admin para confirmar | Registra solicitud de rampa ♿ (límite de 12/min por IP y 6 cada 5 min por teléfono) o confirma asistencia. |
 | `PATCH` | `/api/drivers/:id/status` | Chofer o Admin | Inicia o finaliza turno y devuelve el resumen (`durationSec`, `distanceKm`, `rampsAssisted`). |
 | `DELETE` | `/api/drivers/:id` | **Sí** | Da de baja a un operador y borra su historial GPS. |
 | `POST` | `/api/hotspots/report` | No | Reporte ciudadano de espera (agrupa dentro de 80 m en la misma ruta). |
@@ -448,7 +450,12 @@ Antes de presentar: ejecuta `npm --prefix demo run build`, enciende el servidor,
 - La API pública (sin token) no expone acciones administrativas: escritura de paradas, remapeo, borrado de operadores y exportaciones exigen sesión.
 - El GPS del chofer solo se transmite mientras la jornada está activa.
 - El túnel de Cloudflare expone toda la aplicación a internet; apágalo cuando no se necesite.
-- No subas `.env` ni respaldos de la base a repositorios: contienen credenciales y datos de operadores.
+- No subas `.env` ni respaldos de la base a repositorios: contienen credenciales y datos de operadores. `.dockerignore` ya excluye `_respaldo*`, `_respaldos_bd` y `*.db` de la imagen.
+- Los CSV exportados neutralizan fórmulas (`=`, `+`, `-`, `@`) que lleguen en avisos públicos.
+- Detrás de un proxy inverso define `TRUST_PROXY=1`; sin él todos los usuarios comparten IP y los límites de intentos se vuelven globales.
+- Define `APP_SECRET` en `.env` y consérvalo con los respaldos: sin él, al restaurar en otro servidor no se detectan INE duplicados.
+- Las migraciones se comparan por huella sin importar CRLF/LF (`.gitattributes` fija LF en `*.sql`): nunca edites una migración ya aplicada, crea otra.
+- Pendientes de seguridad y mejoras: [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md).
 - En producción define `NODE_ENV=production` (los códigos de verificación nunca se imprimen) y configura SMTP/SMS reales.
 
 ### Problemas frecuentes

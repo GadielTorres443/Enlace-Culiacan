@@ -18,7 +18,10 @@ services:
   enlace:
     build: .
     ports: ["4000:4000"]
-    env_file: [.env]
+    # .env es opcional: sin él se usan los valores por defecto (requiere Docker Compose 2.24 o superior)
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://enlace:${POSTGRES_PASSWORD:-enlace_local}@db:5432/enlace_culiacan}
       BACKUP_DIR: /data/respaldos

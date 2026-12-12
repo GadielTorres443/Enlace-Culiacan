@@ -1,0 +1,94 @@
+# Contexto del proyecto · Enlace Culiacán
+
+Resumen de **todo lo cambiado o agregado hasta el 12 de diciembre de 2026**, ordenado por tema. Sirve para retomar el proyecto sin leer el historial de git. El detalle técnico vive en [DOCUMENTACION.md](DOCUMENTACION.md); la instalación en [INSTALACION.md](INSTALACION.md); la auditoría de errores en [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md).
+
+## Qué es
+
+Plataforma web progresiva (PWA) de movilidad para el transporte público de Culiacán, Sinaloa, con las **47 rutas oficiales GTFS**. Tres apps sobre un mismo servidor:
+
+| App | Dirección | Para quién |
+|---|---|---|
+| Pasajero | `/pasajero` | Ver unidades en vivo, planear viajes, recibir avisos, pedir rampa ♿ |
+| Chofer | `/chofer` | Registrarse, iniciar jornada, transmitir GPS, reportar, pedir auxilio (SOS) |
+| Administración | `/admin` | Monitorear, aprobar choferes, remapear rutas, publicar desvíos, reportes y exportaciones |
+
+La raíz `/` muestra Pasajero y Chofer lado a lado para presentar. El **Modo DEMO** (apagado por defecto, visible y señalado) simula unidades y un desvío de ejemplo solo en el navegador; sin él todo es real.
+
+Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http`) con SSE para tiempo real, PostgreSQL con migraciones, Docker opcional.
+
+## Línea de tiempo
+
+### 10 de diciembre · Base, seguridad y apps del Pasajero y del Chofer
+- Primer guardado tras una revisión de seguridad; pruebas de la API y corrección de errores del servidor (URL mal formada, cuerpo inválido, 413, bloqueo de recuperación).
+- **Privacidad:** la ubicación de quien pide rampa solo llega a su chofer y al administrador; sin coordenadas en nombres ni alertas; política de contenido (CSP) y cabeceras de seguridad.
+- Pasajero y Chofer como **apps independientes** (`/pasajero`, `/chofer`) y aviso de rampa confirmada entre dispositivos; iconos PNG, URL de API configurable (`VITE_API_BASE`) y respaldo de la base.
+- **Modo DEMO en el Chofer** (simulación local, interruptor en Ajustes e indicador); se quitó el botón de modo oscuro del mapa del Chofer (queda en Ajustes).
+- Pantalla completa en teléfono con *safe areas*; mapa inicial del Pasajero con las rutas cercanas destacadas.
+- Accesibilidad y uso real: áreas táctiles de 44/48 px, texto mínimo de 12 px, menos movimiento, controles del mapa sin encimarse, «1 minuto» en singular y «Llegando».
+- Avisos de rampa y de conexión, errores en español, SOS simulado en DEMO; en el Panel, acceso antes de ver datos o exportar y alertas con fecha.
+- **Aviso de llegada configurable** (en pantalla, sonido y notificación del teléfono).
+- **Mala señal:** app precargada, última foto guardada, antigüedad de posiciones, cola de envíos del Chofer y GPS con reintentos.
+- **Aprobación de choferes** por el administrador, límites por dispositivo, deduplicación de avisos y marca de «sin verificar»; un registro nuevo queda pendiente y no puede iniciar ruta hasta ser aprobado.
+- **Reportes del administrador** por rango de fechas con exportación CSV (empalmes, desvíos, pérdidas de señal, rampas, demanda, SOS).
+- Chofer: insignia según aprobación y contador de envíos pendientes. Pasajero: botón **Recibir notificación** (solo a 500 m de la ruta elegida) en lugar de la campana.
+
+### 11 de diciembre · Portabilidad, PostgreSQL y registro verificado
+- **Portabilidad:** variables de entorno con `.env` (`.env.example`), scripts npm multiplataforma (`setup`, `build`, `start`, `backup`, `restore`, `test`, `bd:local`, `migrar:sqlite`), **Dockerfile y docker-compose** (app + PostgreSQL) e [INSTALACION.md](INSTALACION.md).
+- **Base de datos PostgreSQL** (sustituye a SQLite): `DATABASE_URL`, migraciones SQL versionadas en `backend/migrations/` aplicadas al arrancar (tabla `schema_migrations` con huella), respaldo y restauración lógicos (`npm run backup` / `restore`, últimas 14 copias), migración desde la base SQLite anterior y PostgreSQL local de desarrollo (`npm run bd:local`).
+- **Registro verificado del Chofer** (asistente de 5 pasos): correo con código → SMS con código → licencia e INE → datos de la unidad. Los códigos de 6 dígitos vencen a los 10 min, con límite de intentos y reenvíos, y solo se guardan como huella HMAC; la clave de elector no se guarda (solo huella y últimos 4). Correo por SMTP y SMS por Twilio mediante adaptadores (`backend/registro/`); validación de licencia e INE por adaptador: hoy **simulada y marcada como no oficial** (`GOV_VERIFY_MODE=simulado`), lista para conectar un servicio real por HTTP. Con `REGISTRO_VERIFICADO=0` se usa el formulario clásico.
+- **Aire acondicionado ❄** de la unidad: se registra, el operador lo cambia en cualquier momento y es dato público; visible en Chofer, Pasajero y Administración.
+- Pasajero: aviso de llegada por **distancia de calle**, panel que vuelve al inicio, estados de aviso en alto contraste y sin conexión, un solo botón de GPS y textos que no se cortan en pantallas angostas.
+
+### 12 de diciembre · Errores visuales, Ajustes, Desvíos y auditoría
+- **Corrección de errores visuales** de la auditoría visual (carpeta `_auditoria_visual`, ignorada por git).
+- **Ajustes con submenús tipo acordeón** en Pasajero, Chofer y Administración.
+- **Desvíos de ruta:** el administrador marca el **tramo cerrado** (en rojo, sobre el trazo de la ruta) y la **ruta alterna** (morada, trazo libre, sin ajuste a calles), con motivo y vigencia opcional; se resalta el sentido elegido (Ida o Vuelta). El Pasajero ve el cierre y el desvío con aviso; el Chofer recibe un aviso con tono y voz en tiempo real al crearse, cambiar o terminar. Migración `0003_desvios_de_ruta.sql`, endpoints `POST /api/routes/:id/detours` y `PATCH|DELETE /api/detours/:id`, pruebas en `desvios.test.mjs`. *(Esta función la sigue ajustando otro hilo de trabajo.)*
+- **Auditoría de errores** (este documento y [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md)): 11 fallos graves corregidos y 21 pendientes listados con causa y mejora. Resumen de lo corregido:
+  - Los límites de «1 hora» ya no se olvidan bajo carga.
+  - Los CSV neutralizan fórmulas (`=`, `+`, `-`, `@`).
+  - Un chofer **fuera de turno** ya no publica su posición (ni en `/api/state` ni por SSE) y el servidor ignora el GPS que mande.
+  - La ruta debe ser oficial en registro, perfil, turno y reportes de espera; el código y nombre de ruta salen del catálogo; los textos libres se recortan.
+  - Pedir rampa tiene límite por IP y por teléfono; la nota del SOS se limpia y acota.
+  - Suscripciones SSE y bloqueos de recuperación con tope de memoria.
+  - Las migraciones son independientes de CRLF/LF (`.gitattributes`).
+  - Docker ya no copia los respaldos de la base; `.env` es opcional en `docker-compose.yml`.
+  - Si otro teléfono recupera un perfil, el Chofer anterior queda desvinculado y lo ve.
+
+## Estructura de la carpeta
+
+| Ruta | Contenido |
+|---|---|
+| `backend/server.mjs` | API REST, SSE, autenticación, reglas del servicio y archivos estáticos |
+| `backend/db.mjs` · `conexion.mjs` · `env.mjs` | Formateo de filas, conexión PostgreSQL con migraciones y lectura de `.env` |
+| `backend/registro/` | Registro verificado: rutas, correo/SMS, validación de documentos, huellas |
+| `backend/reports.mjs` · `volcado.mjs` · `respaldar.mjs` · `restaurar.mjs` · `migrar-sqlite.mjs` | Reportes, respaldos y migración |
+| `backend/migrations/` | `0001` esquema base · `0002` registro verificado y aire · `0003` desvíos |
+| `backend/tests/` | Pruebas (`npm test`, sobre un PostgreSQL desechable): API, aprobación, aire, desvíos, registro, reportes, respaldo y auditoría |
+| `demo/src/` | Frontend: `App.jsx`, `components/`, `utils/`, `data/` (47 rutas oficiales), `hooks/` |
+| `scripts/` | PostgreSQL local de desarrollo |
+| `auditoria/` | Informe de errores (corregidos y pendientes) |
+| `Dockerfile` · `docker-compose.yml` · `.env.example` · `INSTALACION.md` | Despliegue |
+| `PROPUESTA.md` y PDFs | Propuesta institucional y resumen ejecutivo |
+
+## Cómo correrlo
+
+```powershell
+npm run setup        # una sola vez: dependencias y compilación
+npm run bd:local     # PostgreSQL local (en otra terminal), o define DATABASE_URL
+npm start            # http://localhost:4000
+npm test             # 58 pruebas
+npm --prefix demo run build
+```
+
+## Reglas del proyecto
+
+- Compilar el frontend tras cada cambio (`npm --prefix demo run build`) y correr las pruebas.
+- El **Modo DEMO** debe seguir visible y señalado; lo real nunca se mezcla con lo simulado.
+- El proyecto debe seguir siendo **portable**: sin rutas fijas, todo por variables de entorno, migraciones versionadas (nunca editar una ya aplicada: crear otra).
+- Commits pequeños y locales.
+
+## Pendientes conocidos
+
+- **Credenciales por defecto del administrador** (`GOV_USER` / `GOV_PASS`, la tarea «Completar credenciales de evaluación»): se cambian al final, antes de cualquier uso fuera de una demo.
+- La validación de licencia e INE es **simulada** hasta contar con el convenio y la documentación del servicio oficial.
+- Lista de mejoras leves y medias en [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md) (recuperación de perfil más fuerte, purga de tablas, `TRUST_PROXY` detrás de proxy, entre otras).
