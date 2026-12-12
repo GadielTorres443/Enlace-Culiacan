@@ -25,9 +25,14 @@ import {
   Gauge,
   MapPin,
   FlaskConical,
+  Snowflake,
 } from 'lucide-react';
 import CityMap from './CityMap';
 import DraggableSheet from './DraggableSheet';
+import DriverRegistration from './DriverRegistration';
+import AcSwitch from './AcSwitch';
+import { api } from '../utils/api';
+import { getLastAc, rememberAc } from '../utils/acPref';
 import RouteSearchSelect from './RouteSearchSelect';
 import AppSelect from './AppSelect';
 import usePresence from '../hooks/usePresence';
@@ -84,6 +89,8 @@ function makeEmptyForm(routeId = '') {
     concessionaire: CONCESSIONAIRES[0],
     routeId,
     accessible: false,
+    // Por defecto, la última opción de aire acondicionado que eligió el chofer
+    hasAc: getLastAc(),
   };
 }
 
@@ -116,6 +123,7 @@ export default function DriverApp({
   onRegisterDriver,
   onRecoverDriver,
   onUpdateDriverProfile,
+  onSetDriverAc,
   onUnlinkDeviceDriver,
   onStartRoute,
   onStopRoute,
@@ -159,6 +167,24 @@ export default function DriverApp({
   const [form, setForm] = useState(() => makeEmptyForm());
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Registro verificado (correo, SMS, licencia e INE): la configuración la define el servidor
+  const [regConfig, setRegConfig] = useState(null); // null = cargando
+  const [regConfigError, setRegConfigError] = useState('');
+  const [regConfigTry, setRegConfigTry] = useState(0);
+  useEffect(() => {
+    if (demo) return undefined;
+    let cancelled = false;
+    setRegConfigError('');
+    api
+      .registroConfig()
+      .then((cfg) => !cancelled && setRegConfig(cfg))
+      .catch((e) => !cancelled && setRegConfigError(e.message || 'No se pudo consultar el servidor.'));
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, regConfigTry]);
+  const verifiedFlow = !demo && Boolean(regConfig?.required);
 
   // Account recovery form state ("Ya estoy registrado")
   const [recoverIdentifier, setRecoverIdentifier] = useState('');
@@ -248,12 +274,36 @@ export default function DriverApp({
     };
   }, []);
 
+  // El valor guardado en el servidor es la última elección del chofer: sirve de predeterminado
+  useEffect(() => {
+    if (typeof myDriver?.hasAc === 'boolean') rememberAc(myDriver.hasAc);
+  }, [myDriver?.id, myDriver?.hasAc]);
+
+  const [acBusy, setAcBusy] = useState(false);
+  const handleToggleAc = async (value) => {
+    if (!myDriver || !onSetDriverAc || acBusy) return;
+    rememberAc(value);
+    setAcBusy(true);
+    try {
+      await onSetDriverAc(myDriver.id, value);
+      showFeedback(value ? 'Aire acondicionado: Sí' : 'Aire acondicionado: No', 1800);
+    } catch (err) {
+      rememberAc(!value);
+      showFeedback(err.message || 'No se pudo guardar. Intente de nuevo.', 3000);
+    } finally {
+      setAcBusy(false);
+    }
+  };
+
   const currentBus = myDriver
     ? buses.find((b) => b.driverDbId === myDriver.id)
     : null;
   const isOnShift = Boolean(myDriver && myDriver.status === 'active' && currentBus);
   const showFormScreen = !myDriver || formOverlayMode !== null;
   const isEditingProfile = formOverlayMode === 'edit' && Boolean(myDriver);
+  // Teléfono y licencia verificados: solo el Centro de Movilidad los cambia
+  const phoneLocked = isEditingProfile && Boolean(myDriver?.phoneVerified);
+  const licenseLocked = isEditingProfile && myDriver?.licenseCheck && myDriver.licenseCheck !== 'unchecked';
   const canCancelForm = Boolean(myDriver);
 
   const route =
@@ -458,6 +508,7 @@ export default function DriverApp({
       concessionaire: myDriver.concessionaire || CONCESSIONAIRES[0],
       routeId: myDriver.routeId || DEFAULT_ROUTE_ID,
       accessible: Boolean(myDriver.accessible),
+      hasAc: Boolean(myDriver.hasAc),
     });
     setFormError('');
     setFormOverlayMode('edit');
@@ -509,6 +560,7 @@ export default function DriverApp({
     };
     setSubmitting(true);
     try {
+      rememberAc(form.hasAc);
       if (isEditingProfile && myDriver && onUpdateDriverProfile) {
         await onUpdateDriverProfile(myDriver.id, payload);
         setStandbyRouteId(payload.routeId);
@@ -1019,8 +1071,30 @@ export default function DriverApp({
                 </button>
               </div>
             </form>
+          ) : !isEditingProfile && !demo && !regConfig ? (
+            <div className="reg-loading" role="status" aria-live="polite">
+              {regConfigError ? (
+                <>
+                  <div className="form-error-msg" role="alert">{regConfigError}</div>
+                  <button type="button" className="btn-soft" onClick={() => setRegConfigTry((n) => n + 1)}>Reintentar</button>
+                </>
+              ) : (
+                <span className="reg-skeleton" aria-label="Cargando registro" />
+              )}
+            </div>
+          ) : !isEditingProfile && verifiedFlow ? (
+            <DriverRegistration
+              config={regConfig}
+              concessionaires={CONCESSIONAIRES}
+              canCancel={canCancelForm}
+              onCancel={handleCancelForm}
+              onRegister={async (payload, registroToken) => {
+                await onRegisterDriver(payload, registroToken);
+                setFormOverlayMode(null);
+              }}
+            />
           ) : (
-            /* NEW REGISTRATION OR EDIT PROFILE FORM */
+            /* NEW REGISTRATION (SIN VERIFICACIÓN) OR EDIT PROFILE FORM */
             <form className="driver-form" onSubmit={handleRegisterOrEditSubmit}>
               <div className="form-field">
                 <label htmlFor="drv-first-name">Nombre(s)</label>
@@ -1069,6 +1143,7 @@ export default function DriverApp({
                     id="drv-phone"
                     type="tel"
                     required
+                    disabled={phoneLocked}
                     placeholder="667-123-4567"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -1080,6 +1155,7 @@ export default function DriverApp({
                     id="drv-license"
                     type="text"
                     required
+                    disabled={licenseLocked}
                     placeholder="Ej. SIN-502911"
                     value={form.licenseNumber}
                     onChange={(e) =>
@@ -1158,6 +1234,14 @@ export default function DriverApp({
                   <span className="toggle-thumb" />
                 </button>
               </div>
+
+              <AcSwitch value={Boolean(form.hasAc)} onChange={(hasAc) => setForm({ ...form, hasAc })} id="drv-ac" />
+
+              {(phoneLocked || licenseLocked) && (
+                <div className="reg-hint reg-locked-note" role="note">
+                  Teléfono y licencia están verificados. Para cambiarlos comuníquese con el Centro de Movilidad.
+                </div>
+              )}
 
               {formError && (
                 <div className="form-error-msg" role="alert">
@@ -1282,6 +1366,11 @@ export default function DriverApp({
               <span>Placas {myDriver.plate}</span>
               <span>Lic. {myDriver.licenseNumber}</span>
               {myDriver.accessible && <span>♿ Con rampa</span>}
+              {myDriver.hasAc && (
+                <span className="chip-ac">
+                  <Snowflake size={11} aria-hidden="true" /> Con aire
+                </span>
+              )}
             </div>
           </div>
 
@@ -1366,6 +1455,14 @@ export default function DriverApp({
                 {myDriver.concessionaire}
               </div>
             </div>
+
+            <AcSwitch
+              compact
+              id="standby-ac"
+              value={Boolean(myDriver.hasAc)}
+              disabled={acBusy}
+              onChange={handleToggleAc}
+            />
 
             {/* Big DiDi-Style Go Online Button */}
             <div className="start-route-cta-wrap">
@@ -1688,6 +1785,14 @@ export default function DriverApp({
                   {pendingSends} por enviar al volver la señal
                 </div>
               )}
+
+              <AcSwitch
+                compact
+                id="shift-ac"
+                value={Boolean(myDriver.hasAc)}
+                disabled={acBusy}
+                onChange={handleToggleAc}
+              />
 
               <div className="cockpit-grid cockpit-grid-4">
                 <button

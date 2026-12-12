@@ -25,6 +25,7 @@ import {
   MoreVertical,
   Moon,
   Sun,
+  Snowflake,
 } from 'lucide-react';
 import CityMap from './CityMap';
 import DraggableSheet from './DraggableSheet';
@@ -567,7 +568,7 @@ export default function PassengerApp({
           nextBus.eta
         } ${minutesWord(
           nextBus.eta
-        )}. ${nextBus.accessible ? 'Cuenta con rampa de accesibilidad.' : 'Unidad estándar.'}`
+        )}. ${nextBus.accessible ? 'Cuenta con rampa de accesibilidad.' : 'Unidad estándar.'}${nextBus.hasAc ? ' Con aire acondicionado.' : ''}`
       );
       return;
     }
@@ -2237,6 +2238,22 @@ export default function PassengerApp({
                       ♿ Rampa
                     </span>
                   )}
+                  {nextBus.hasAc && (
+                    <span
+                      style={{
+                        background: 'rgba(255,255,255,0.2)',
+                        padding: '3px 8px',
+                        borderRadius: 999,
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <Snowflake size={11} aria-hidden="true" /> Con aire
+                    </span>
+                  )}
                   {activeRoute?.isRemapped && (
                     <span
                       style={{
@@ -2323,6 +2340,11 @@ export default function PassengerApp({
                     </span>
                     {closestOutsideBus.accessible && (
                       <span className="pill-badge access">♿ Con rampa</span>
+                    )}
+                    {closestOutsideBus.hasAc && (
+                      <span className="pill-badge access">
+                        <Snowflake size={11} aria-hidden="true" /> Con aire
+                      </span>
                     )}
                   </div>
                 </div>

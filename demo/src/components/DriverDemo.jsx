@@ -26,6 +26,7 @@ const SAMPLE_DRIVER = {
   concessionaire: 'Alianza de Camiones Urbanos de Culiacán',
   routeId: DEFAULT_ROUTE_ID,
   accessible: true,
+  hasAc: true,
   status: 'offline',
   direction: 'Ida',
   rampRequested: false,
@@ -162,6 +163,7 @@ export default function DriverDemo(props) {
       onRegisterDriver={async (form) => setDriver({ ...SAMPLE_DRIVER, ...form })}
       onRecoverDriver={async () => setDriver(SAMPLE_DRIVER)}
       onUpdateDriverProfile={async (id, form) => patch(form)}
+      onSetDriverAc={async (id, hasAc) => patch({ hasAc })}
       onUnlinkDeviceDriver={() => setDriver(null)}
       onStartRoute={async (_driver, routeId, _coords, direction) => startShift(routeId, direction)}
       onStopRoute={stopShift}

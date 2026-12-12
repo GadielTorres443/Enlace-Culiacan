@@ -34,6 +34,7 @@ export function realDriverToBus(driver) {
     lastGpsAt: driver.lastGpsAt,
     lastGpsMs: driver.lastGpsMs || null,
     accessible: Boolean(driver.accessible),
+    hasAc: Boolean(driver.hasAc),
     status: 'normal',
     rampRequested: Boolean(driver.rampRequested),
     rampStopName: driver.rampStopName || null,

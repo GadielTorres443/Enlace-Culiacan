@@ -69,6 +69,14 @@ const PRIVATE_DRIVER_FIELDS = [
   'phone',
   'licenseNumber',
   'createdAt',
+  'email',
+  'emailVerified',
+  'phoneVerified',
+  'ineLast4',
+  'licenseCheck',
+  'ineCheck',
+  'docsCheckMode',
+  'docsCheckedAt',
 ];
 
 function pickPrivateDriverFields(driver) {
@@ -935,7 +943,7 @@ export default function App() {
     setSelectedRouteId(routeId);
   };
 
-  const handleRegisterDriver = async (formPayload) => {
+  const handleRegisterDriver = async (formPayload, registroToken = '') => {
     const route = ROUTES.find((r) => r.id === formPayload.routeId);
     if (!route) {
       throw new Error('Seleccione una ruta oficial válida antes de completar el registro.');
@@ -951,7 +959,7 @@ export default function App() {
       lng: startCoords[1],
     };
 
-    const { driver, alert } = await api.registerDriver(payload);
+    const { driver, alert } = await api.registerDriver(payload, registroToken);
     rememberPrivateDriver(driver);
     setDbConnected(true);
     setRegisteredDrivers((prev) => [driver, ...prev.filter((d) => d.id !== driver.id)]);
@@ -999,6 +1007,18 @@ export default function App() {
     setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? mergeDriver(d, driver) : d)));
     if (alert) prependUniqueAlert(alert);
     return driver;
+  };
+
+  // Aire acondicionado: cambio inmediato en pantalla y se confirma con el servidor
+  const handleSetDriverAc = async (driverId, hasAc) => {
+    setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? { ...d, hasAc } : d)));
+    try {
+      const { driver } = await api.setDriverAc(driverId, hasAc);
+      setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? mergeDriver(d, driver) : d)));
+    } catch (err) {
+      setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? { ...d, hasAc: !hasAc } : d)));
+      throw err;
+    }
   };
 
   const handleUnlinkDeviceDriver = () => {
@@ -1494,6 +1514,7 @@ export default function App() {
                   onRegisterDriver={handleRegisterDriver}
                   onRecoverDriver={handleRecoverDriver}
                   onUpdateDriverProfile={handleUpdateDriverProfile}
+                  onSetDriverAc={handleSetDriverAc}
                   onUnlinkDeviceDriver={handleUnlinkDeviceDriver}
                   onStartRoute={handleStartDriverRoute}
                   onStopRoute={handleStopDriverRoute}

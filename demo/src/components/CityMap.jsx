@@ -936,7 +936,7 @@ export default function CityMap({
           : '';
       const infoLine = bus.isSimulated
         ? `Ocupación: ${bus.occupancy}% ${bus.accessible ? '· ♿ Rampa' : ''}`
-        : `Operador: ${safeDriver}${safeDir}${speedBadge}${bus.accessible ? ' · ♿ Rampa' : ''}${statusExtras}`;
+        : `Operador: ${safeDriver}${safeDir}${speedBadge}${bus.accessible ? ' · ♿ Rampa' : ''}${bus.hasAc ? ' · ❄ Aire' : ''}${statusExtras}`;
 
       if (showingAll && !isActive && !bus.rampRequested && !isEmergency && bus.isSimulated) {
         const dot = L.circleMarker(coords, {

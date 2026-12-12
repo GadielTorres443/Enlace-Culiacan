@@ -29,6 +29,7 @@ import {
   Waypoints,
   Moon,
   Sun,
+  Snowflake,
 } from 'lucide-react';
 import CityMap from './CityMap';
 import ReportsPanel from './ReportsPanel';
@@ -56,6 +57,24 @@ const alertDate = (al) =>
     day: 'numeric',
     month: 'short',
   });
+
+const CHECK_LABEL = { verified: 'validada', unavailable: 'pendiente de revisión', unchecked: 'sin validar' };
+
+// Estado de verificación del operador (solo lo ve la administración)
+function DriverVerification({ drv }) {
+  const simulated = drv.docsCheckMode === 'simulado';
+  const tag = (ok, text) => <span className={`pill-badge ${ok ? 'ok' : 'warn'}`}>{text}</span>;
+  return (
+    <div className="drv-verify" aria-label="Verificación del operador">
+      {tag(drv.emailVerified, drv.emailVerified ? 'Correo verificado' : 'Correo sin verificar')}
+      {tag(drv.phoneVerified, drv.phoneVerified ? 'Teléfono verificado' : 'Teléfono sin verificar')}
+      {tag(drv.licenseCheck === 'verified', `Licencia ${CHECK_LABEL[drv.licenseCheck] || CHECK_LABEL.unchecked}`)}
+      {tag(drv.ineCheck === 'verified', `INE ${CHECK_LABEL[drv.ineCheck] || CHECK_LABEL.unchecked}${drv.ineLast4 ? ` · …${drv.ineLast4}` : ''}`)}
+      {simulated && <span className="pill-badge danger">Validación simulada, no oficial</span>}
+      {drv.email && <span className="drv-verify-mail">{drv.email}</span>}
+    </div>
+  );
+}
 
 export default function GovDashboard({
   buses,
@@ -1977,8 +1996,9 @@ export default function GovDashboard({
                           ? `Lic. ${drv.licenseNumber} · Placas ${drv.plate} · ${drv.phone}`
                           : `Placas ${drv.plate}`}
                         <br />
-                        {drv.concessionaire} {drv.accessible ? '· ♿ Con rampa' : ''}
+                        {drv.concessionaire} {drv.accessible ? '· ♿ Con rampa' : ''} {drv.hasAc ? '· ❄ Con aire' : ''}
                       </div>
+                      {drv.licenseNumber && <DriverVerification drv={drv} />}
 
                       {confirmingDel ? (
                         <div className="inline-confirm-bar" role="alert">

@@ -326,11 +326,40 @@ export const api = {
   },
 
   // Drivers & Telemetry
-  registerDriver: (payload) =>
+  registerDriver: (payload, registroToken = '') =>
     apiRequest('/api/drivers', {
       method: 'POST',
+      headers: registroToken ? { 'X-Registro-Token': registroToken } : {},
       body: JSON.stringify(payload),
     }).then(storeDriverToken),
+  // Registro verificado: correo -> SMS -> licencia e INE
+  registroConfig: () => apiRequest('/api/registro/config'),
+  registroIniciar: (email, phone) =>
+    apiRequest('/api/registro/iniciar', { method: 'POST', body: JSON.stringify({ email, phone }) }),
+  registroVerificar: (reg, canal, codigo) =>
+    apiRequest('/api/registro/verificar', {
+      method: 'POST',
+      headers: { 'X-Registro-Token': reg.registroToken },
+      body: JSON.stringify({ registroId: reg.registroId, canal, codigo }),
+    }),
+  registroReenviar: (reg, canal) =>
+    apiRequest('/api/registro/reenviar', {
+      method: 'POST',
+      headers: { 'X-Registro-Token': reg.registroToken },
+      body: JSON.stringify({ registroId: reg.registroId, canal }),
+    }),
+  registroDocumentos: (reg, docs) =>
+    apiRequest('/api/registro/documentos', {
+      method: 'POST',
+      headers: { 'X-Registro-Token': reg.registroToken },
+      body: JSON.stringify({ registroId: reg.registroId, ...docs }),
+    }),
+  setDriverAc: (id, hasAc) =>
+    apiRequest(`/api/drivers/${id}/ac`, {
+      method: 'PATCH',
+      headers: driverHeaders(id),
+      body: JSON.stringify({ hasAc }),
+    }),
   recoverDriver: (identifier, phoneLast4 = '') =>
     apiRequest('/api/drivers/recover', {
       method: 'POST',

@@ -4963,3 +4963,133 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   text-decoration: underline;
   cursor: pointer;
 }
+/* ======================================================================
+   Registro verificado del chofer (pasos, códigos) y aire acondicionado
+   ====================================================================== */
+@keyframes fc-step-fwd { from { opacity: 0; transform: translateX(18px); } }
+@keyframes fc-step-back { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes fc-code-pop { 0% { transform: scale(0.55); opacity: 0; } 60% { transform: scale(1.14); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes fc-shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+@keyframes fc-caret { 50% { opacity: 0; } }
+@keyframes fc-spin { to { transform: rotate(360deg); } }
+@keyframes fc-draw { from { stroke-dashoffset: var(--len, 150); } to { stroke-dashoffset: 0; } }
+@keyframes fc-check-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes fc-flake { from { transform: rotate(0) scale(0.8); } 60% { transform: rotate(200deg) scale(1.25); } to { transform: rotate(360deg) scale(1); } }
+@keyframes fc-skeleton { 50% { opacity: 0.45; } }
+@keyframes fc-rise { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+
+.reg-wizard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.reg-stepper-wrap { padding: 10px 14px 4px; }
+.reg-stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.reg-step-bar { display: block; height: 5px; border-radius: 99px; background: var(--glass-border); overflow: hidden; position: relative; }
+.reg-step-bar::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--accent-text, var(--terra-800));
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reg-step-dot.done .reg-step-bar::after, .reg-step-dot.current .reg-step-bar::after { transform: scaleX(1); }
+.reg-step-dot.current .reg-step-bar::after { opacity: 0.55; }
+.reg-stepper-label { margin-top: 6px; font-size: calc(0.75rem * var(--text-scale, 1)); color: var(--ink-muted); font-weight: 600; }
+.reg-stepper-label strong { color: var(--ink); }
+
+.reg-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.reg-step { animation: fc-step-fwd 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.reg-step.back { animation-name: fc-step-back; }
+.reg-body { padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.reg-title { margin: 4px 0 0; font-size: calc(1.05rem * var(--text-scale, 1)); font-weight: 800; color: var(--terra-900); }
+.reg-text { margin: 0; font-size: calc(0.8rem * var(--text-scale, 1)); line-height: 1.45; color: var(--ink-soft); }
+.reg-text strong { color: var(--ink); word-break: break-all; }
+.reg-hint { font-size: calc(0.75rem * var(--text-scale, 1)); color: var(--ink-muted); line-height: 1.4; }
+.reg-live { min-height: 22px; text-align: center; }
+.reg-error { animation: fc-rise 0.25s ease-out both; }
+.reg-hero-icon {
+  width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--terra-100); color: var(--accent-text, var(--terra-800));
+  animation: fc-check-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.reg-actions { display: flex; gap: 8px; margin-top: 4px; }
+.reg-actions .reg-primary { flex: 1; }
+.reg-primary, .reg-secondary { min-height: 48px; }
+.reg-footer { padding: 6px 14px 12px; display: flex; justify-content: center; }
+.reg-back { min-height: 48px; background: transparent; border-color: transparent; }
+.reg-spin { animation: fc-spin 0.8s linear infinite; }
+.reg-loading { padding: 24px 14px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.reg-skeleton { display: block; height: 120px; border-radius: 16px; background: var(--terra-100); animation: fc-skeleton 1.2s ease-in-out infinite; }
+.reg-locked-note { padding: 0 2px; }
+
+/* Código: casillas dibujadas sobre un único campo real */
+.code-input { position: relative; margin: 8px 0 2px; }
+.code-input-field {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; opacity: 0;
+  font-size: 16px; cursor: text; border: 0; padding: 0;
+}
+.code-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+.code-box {
+  min-height: 56px; border-radius: 12px; display: grid; place-items: center; position: relative;
+  border: 2px solid var(--glass-border); background: var(--terra-50); color: var(--ink);
+  font-size: calc(1.4rem * var(--text-scale, 1)); font-weight: 800; font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.code-box b { animation: fc-code-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; font-weight: 800; }
+.code-box.filled { border-color: var(--accent-text, var(--terra-800)); background: var(--white); }
+.code-box.current { border-color: var(--accent-text, var(--terra-800)); }
+.code-box.current::after { content: ''; width: 2px; height: 26px; background: var(--accent-text, var(--terra-800)); animation: fc-caret 1s steps(1) infinite; }
+.code-input:focus-within .code-boxes { filter: none; }
+.code-input.invalid .code-box { border-color: var(--danger); background: var(--danger-soft); }
+.code-input.invalid .code-boxes { animation: fc-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+
+/* Éxito: círculo y palomita que se dibujan */
+.reg-success { padding: 36px 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--ok); }
+.reg-success strong { font-size: calc(1rem * var(--text-scale, 1)); color: var(--ink); animation: fc-rise 0.35s 0.25s ease-out both; }
+.reg-check { width: 84px; height: 84px; animation: fc-check-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.reg-check-circle { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 145; --len: 145; animation: fc-draw 0.5s ease-out both; }
+.reg-check-tick { stroke: var(--ok); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; --len: 40; animation: fc-draw 0.35s 0.35s ease-out both; }
+
+/* Validación de documentos */
+.reg-sim-banner {
+  display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px; border-radius: 12px;
+  border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--ink);
+  font-size: calc(0.75rem * var(--text-scale, 1)); line-height: 1.4;
+}
+.reg-sim-banner svg { flex-shrink: 0; margin-top: 1px; color: var(--warn); }
+.reg-doc-result { display: flex; flex-wrap: wrap; gap: 8px; }
+.reg-doc-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 99px;
+  font-size: calc(0.78rem * var(--text-scale, 1)); font-weight: 800; animation: fc-check-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.reg-doc-chip.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok); }
+.reg-doc-chip:nth-child(2) { animation-delay: 0.12s; }
+
+/* Aire acondicionado */
+.ac-switch-card { transition: background 0.25s ease, border-color 0.25s ease; }
+.ac-switch-card.compact { padding: 6px 12px; min-height: 48px; margin: 8px 0; }
+.ac-switch-card .form-switch-text strong { display: inline-flex; align-items: center; gap: 6px; }
+.ac-switch-card.is-on { background: var(--access-soft); border-color: var(--access); }
+.ac-switch-card .ac-flake { color: var(--ink-muted); transition: color 0.25s ease; }
+.ac-switch-card.is-on .ac-flake { color: var(--access); animation: fc-flake 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.chip-ac { display: inline-flex; align-items: center; gap: 4px; }
+.cockpit-reports .ac-switch-card.compact { margin: 6px 0 8px; }
+
+.app-scope.high-contrast .reg-step-bar::after,
+.app-scope.high-contrast .code-box.current::after { background: #ffd700; }
+.app-scope.high-contrast .code-box.filled,
+.app-scope.high-contrast .code-box.current { border-color: #ffd700; }
+.app-scope.high-contrast .reg-hero-icon { background: #1a1a1a; color: #ffd700; border: 2px solid #ffd700; }
+.app-scope.high-contrast .reg-sim-banner { border-style: solid; border-width: 2px; }
+.app-scope.high-contrast .ac-switch-card.is-on { background: #091d42; border-color: #60a5fa; }
+.app-scope.high-contrast .reg-doc-chip.ok { border-width: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reg-step, .reg-step.back, .reg-error, .reg-hero-icon, .code-box b, .reg-check, .reg-check-circle,
+  .reg-check-tick, .reg-success strong, .reg-doc-chip, .ac-switch-card.is-on .ac-flake { animation: none !important; }
+  .reg-step-bar::after, .code-box, .ac-switch-card, .ac-switch-card .ac-flake { transition: none; }
+  .code-input.invalid .code-boxes, .reg-spin, .reg-skeleton, .code-box.current::after { animation: none !important; }
+  .reg-check-circle, .reg-check-tick { stroke-dashoffset: 0; }
+}
+
+.drv-verify { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+.drv-verify-mail { font-size: calc(0.75rem * var(--text-scale, 1)); color: var(--ink-muted); word-break: break-all; }
+.form-field input:disabled { opacity: 0.65; cursor: not-allowed; background: var(--terra-100); }
+.reg-scroll { overflow-x: hidden; }
+.reg-text strong { word-break: normal; overflow-wrap: anywhere; }
