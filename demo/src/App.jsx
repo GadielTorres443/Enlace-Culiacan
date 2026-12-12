@@ -26,6 +26,8 @@ import { api, getDriverAuth, setDriverAuth, flushDriverQueue } from './utils/api
 import { realDriverToBus } from './utils/driverBus';
 import { loadSnapshot, saveSnapshot } from './utils/offlineStore';
 import { withThemeFade } from './utils/themeFade';
+import useNow from './hooks/useNow';
+import { buildSampleDetour, detourStatus, isDemoDetour } from './utils/detours';
 import {
   prefetchCuliacanMapInBackground,
   prefetchUserZoneTiles,
@@ -200,6 +202,10 @@ export default function App() {
   const [routeOverrides, setRouteOverrides] = useState([]);
   const [routesVersion, setRoutesVersion] = useState(0);
   const routeOverridesRef = useRef([]);
+  // Desvíos de ruta: los reales vienen del servidor; los de ejemplo solo existen con el Modo DEMO
+  const [realDetours, setRealDetours] = useState([]);
+  const [demoDetours, setDemoDetours] = useState([]);
+  const detourNow = useNow(30000);
   const [myDriverId, setMyDriverId] = useState(() => {
     try {
       const saved = window.localStorage.getItem('enlace_culiacan_device_driver_id');
@@ -314,12 +320,14 @@ export default function App() {
       });
       setRealHotspots(data.hotspots || []);
       setAlerts(data.alerts || []);
+      setRealDetours(data.routeDetours || []);
       if (!data.savedAt) {
         saveSnapshot({
           drivers: dbDrivers,
           hotspots: data.hotspots || [],
           alerts: data.alerts || [],
           routeOverrides: data.routeOverrides || [],
+          routeDetours: data.routeDetours || [],
         });
       }
       syncRouteOverrides(data.routeOverrides || []);
@@ -409,6 +417,14 @@ export default function App() {
           (item) => item.routeId !== patch.deletedRouteOverrideId
         );
         syncRouteOverrides(next);
+      }
+      if (patch.routeDetour) {
+        const det = patch.routeDetour;
+        setRealDetours((prev) => [det, ...prev.filter((item) => item.id !== det.id)]);
+      }
+      if (typeof patch.deletedRouteDetourId === 'number') {
+        const delId = patch.deletedRouteDetourId;
+        setRealDetours((prev) => prev.filter((item) => item.id !== delId));
       }
       if (patch.alert) {
         prependUniqueAlert(patch.alert);
@@ -709,6 +725,16 @@ export default function App() {
     }
   }, [demoMode]);
 
+  // Desvíos de ejemplo del Modo DEMO (se pueden desactivar o borrar, pero solo en este navegador)
+  useEffect(() => {
+    if (!demoMode) {
+      setDemoDetours([]);
+      return;
+    }
+    const route = ROUTES.find((r) => r.id === DEFAULT_ROUTE_ID);
+    setDemoDetours([buildSampleDetour(route)].filter(Boolean));
+  }, [demoMode]);
+
   // Animate simulated buses ONLY when temporary Demo Mode is explicitly ON
   useEffect(() => {
     if (!demoMode) return undefined;
@@ -766,6 +792,15 @@ export default function App() {
   const buses = useMemo(
     () => (demoMode ? [...realActiveBuses, ...demoBuses] : realActiveBuses),
     [demoMode, realActiveBuses, demoBuses]
+  );
+
+  // Desvíos con su estado según la hora (la lista cambia solo cuando algún estado cambia)
+  const detourSignature = [...realDetours, ...demoDetours]
+    .map((d) => `${d.id}:${d.version}:${detourStatus(d, detourNow)}`)
+    .join('|');
+  const detours = useMemo(
+    () => [...realDetours, ...demoDetours].map((d) => ({ ...d, status: detourStatus(d, Date.now()) })),
+    [realDetours, demoDetours, detourSignature] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Unified hotspots
@@ -1430,6 +1465,40 @@ export default function App() {
     }, 'Inicie sesión institucional para restaurar el trazo oficial de la ruta.');
   };
 
+  // Desvíos de ruta (panel de administración). Los de ejemplo del Modo DEMO solo cambian en este navegador.
+  const handleCreateDetour = async (routeId, payload) =>
+    runProtectedGovAction(async () => {
+      const { routeDetour, alert } = await api.createRouteDetour(routeId, payload);
+      setRealDetours((prev) => [routeDetour, ...prev.filter((item) => item.id !== routeDetour.id)]);
+      if (alert) prependUniqueAlert(alert);
+    }, 'Inicie sesión institucional para publicar un desvío de ruta.');
+
+  const handleUpdateDetour = async (detour, changes) => {
+    if (isDemoDetour(detour)) {
+      setDemoDetours((prev) =>
+        prev.map((d) => (d.id === detour.id ? { ...d, ...changes, version: d.version + 1 } : d))
+      );
+      return true;
+    }
+    return runProtectedGovAction(async () => {
+      const { routeDetour, alert } = await api.updateRouteDetour(detour.id, changes);
+      setRealDetours((prev) => prev.map((item) => (item.id === routeDetour.id ? routeDetour : item)));
+      if (alert) prependUniqueAlert(alert);
+    }, 'Inicie sesión institucional para cambiar un desvío de ruta.');
+  };
+
+  const handleDeleteDetour = async (detour) => {
+    if (isDemoDetour(detour)) {
+      setDemoDetours((prev) => prev.filter((d) => d.id !== detour.id));
+      return true;
+    }
+    return runProtectedGovAction(async () => {
+      const { alert } = await api.deleteRouteDetour(detour.id);
+      setRealDetours((prev) => prev.filter((item) => item.id !== detour.id));
+      if (alert) prependUniqueAlert(alert);
+    }, 'Inicie sesión institucional para eliminar un desvío de ruta.');
+  };
+
   return (
     <div className={`layout-${device.type}`}>
       {/* Reglas del color personalizado de cada app (solo si lo tiene elegido) */}
@@ -1480,6 +1549,7 @@ export default function App() {
                   buses={buses}
                   officialStops={officialStops}
                   routesVersion={routesVersion}
+                  detours={detours}
                   selectedRouteId={selectedRouteId}
                   onSelectRoute={handlePassengerRouteChange}
                   passengerLocation={passengerLocation}
@@ -1517,6 +1587,7 @@ export default function App() {
                   buses={buses}
                   officialStops={officialStops}
                   routesVersion={routesVersion}
+                  detours={detours}
                   myDriver={myDriver}
                   onRegisterDriver={handleRegisterDriver}
                   onRecoverDriver={handleRecoverDriver}
@@ -1580,6 +1651,10 @@ export default function App() {
             onRejectHotspot={handleRejectHotspot}
             routesVersion={routesVersion}
             routeOverrides={routeOverrides}
+            detours={detours}
+            onCreateDetour={handleCreateDetour}
+            onUpdateDetour={handleUpdateDetour}
+            onDeleteDetour={handleDeleteDetour}
             onSaveRouteGeometry={handleSaveRouteGeometry}
             onResetRouteGeometry={handleResetRouteGeometry}
             alerts={alerts}

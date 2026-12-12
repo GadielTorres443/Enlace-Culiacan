@@ -46,6 +46,8 @@ import {
 import { speakText, playProximityChime } from '../utils/accessibility';
 import { requestNotificationPermission, showSystemNotification, notificationStatus } from '../utils/platform';
 import NotifyArrivalButton, { distanceToRouteKm } from './NotifyArrivalButton';
+import DetourNotice from './DetourNotice';
+import { activeDetours } from '../utils/detours';
 import ArrivalSettings, { loadArrivalPrefs, saveArrivalPrefs } from './ArrivalSettings';
 import { api } from '../utils/api';
 import { CULIACAN_THEMES, DEFAULT_THEME_ID } from '../data/culiacanThemes';
@@ -73,6 +75,7 @@ export default function PassengerApp({
   buses,
   officialStops = [],
   routesVersion = 0,
+  detours = [],
   selectedRouteId,
   onSelectRoute,
   passengerLocation = null,
@@ -329,6 +332,12 @@ export default function PassengerApp({
   );
 
   const remappedRoutes = useMemo(() => ROUTES.filter((r) => r.isRemapped), [routesVersion]);
+  // Desvíos en vigor: los de la ruta elegida y las rutas que hoy tienen alguno
+  const routeDetours = useMemo(() => activeDetours(detours, activeRoute?.id), [detours, activeRoute?.id]);
+  const detouredRoutes = useMemo(() => {
+    const ids = new Set(activeDetours(detours).map((d) => d.routeId));
+    return ROUTES.filter((r) => ids.has(r.id));
+  }, [detours, routesVersion]);
 
   // Routes passing near the passenger's real fixed GPS position (<= 350 m, fallback 650 m)
   const nearbyRoutesData = useMemo(() => {
@@ -947,6 +956,7 @@ export default function PassengerApp({
           buses={isAllRoutesMode ? [] : buses}
           officialStops={officialStops}
           routesVersion={routesVersion}
+          detours={detours}
           selectedRouteId={activeRouteKey}
           focusRouteIds={focusRouteIds}
           passengerLocation={hasRealGps ? passengerLocation : null}
@@ -1935,6 +1945,8 @@ export default function PassengerApp({
             </button>
           )}
 
+          {!isAllRoutesMode && <DetourNotice detours={routeDetours} />}
+
           {!isAllRoutesMode && (
             <NotifyArrivalButton
               distanceKm={routeDistanceKm}
@@ -2058,6 +2070,42 @@ export default function PassengerApp({
                         >
                           <span className="dot" style={{ background: nr.color, width: 7, height: 7 }} />
                           {nr.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {detouredRoutes.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span
+                      style={{
+                        fontSize: 'calc(0.75rem * var(--text-scale, 1))',
+                        fontWeight: 800,
+                        color: 'var(--danger)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      Rutas con desvío vigente:
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {detouredRoutes.slice(0, 6).map((dr) => (
+                        <button
+                          key={`det-${dr.id}`}
+                          type="button"
+                          className="btn-soft"
+                          style={{
+                            padding: '5px 9px',
+                            fontSize: 'calc(0.75rem * var(--text-scale, 1))',
+                            borderRadius: 999,
+                            gap: 5,
+                            borderColor: 'var(--danger)',
+                          }}
+                          onClick={() => onSelectRoute(dr.id)}
+                        >
+                          <span className="dot" style={{ background: dr.color, width: 7, height: 7 }} />
+                          {dr.name} ({dr.code})
                         </button>
                       ))}
                     </div>

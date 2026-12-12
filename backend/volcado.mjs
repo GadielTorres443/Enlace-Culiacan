@@ -15,10 +15,11 @@ export const DUMP_TABLES = [
   'gps_history',
   'events',
   'route_overrides',
+  'route_detours',
 ];
 const BATCH = 2000;
 // Tablas con id autogenerado (necesitan reajustar su secuencia al cargar datos)
-const ID_TABLES = ['drivers', 'alerts', 'gps_history', 'events'];
+const ID_TABLES = ['drivers', 'alerts', 'gps_history', 'events', 'route_detours'];
 
 async function columnsOf(table) {
   const r = await pool.query(

@@ -92,6 +92,7 @@ FastCuliacan/
         │   ├── DriverApp.jsx        # App del operador: registro, recuperación, espera y cabina en ruta (modo nocturno manual)
         │   ├── GovDashboard.jsx     # Panel de Administración (mapa, paradas, choferes, alertas, exportaciones y remapeo)
         │   ├── RouteRemapDrawer.jsx # Editor visual para remapear el trazo de una ruta y guardarlo en la base de datos
+        │   ├── RouteDetourDrawer.jsx # Editor de desvíos: tramo cerrado + ruta alterna, motivo y vigencia
         │   ├── CityMap.jsx          # Motor de mapa Leaflet reutilizable (47 rutas, buses, calor, paradas, viaje, editor de trazo)
         │   ├── DraggableSheet.jsx   # Panel inferior deslizable para las apps móviles
         │   ├── RouteSearchSelect.jsx# Selector de rutas con búsqueda sin acentos (A–Z) y etiqueta «Actualizada»
@@ -217,6 +218,12 @@ flowchart LR
   - **Ajuste a calles y avenidas** reales (`POST /api/routes/snap`) con interruptor.
   - **Deshacer / Rehacer**, **Restaurar** el trazo GTFS original y **Guardar ruta** (`PUT /api/routes/:id/geometry`).
   - Al guardar, el cambio llega por SSE a Pasajero y Chofer y se usa en la detección de desvíos.
+- **Desvíos de ruta** (`RouteDetourDrawer.jsx`): botón **Desvíos (N)** junto a *Remapear ruta*. Sirve para publicar una ruta alterna cuando un tramo está cerrado por una obra o un evento; la ruta normal no se modifica.
+  - Asistente de 3 pasos: (1) elegir ruta y sentido y marcar el **tramo cerrado** con 2 clics sobre la línea de la ruta; (2) marcar los puntos del **desvío** (se ajustan a calles reales con `POST /api/routes/snap`; se pueden arrastrar o quitar con clic derecho); (3) escribir el **motivo** y, de forma opcional, la fecha de inicio y de fin (hora local).
+  - Interruptor **Publicar al guardar**. En la lista se puede **activar / desactivar**, **ver en el mapa** y **eliminar** (con confirmación) cada desvío. Estados: *En vigor*, *Programado*, *Vencido* y *Desactivado*; los vencidos hace más de 7 días ya no se listan.
+  - **Pasajero:** ve la ruta normal, el **tramo cerrado en rojo** (pin ✕) y el **desvío en morado rayado** (pin ↪), con un aviso con el motivo y las fechas.
+  - **Chofer:** si hay un desvío vigente, ve el aviso antes de iniciar la ruta y, ya en ruta, recibe en tiempo real (SSE) un aviso con tono y voz cuando se crea, cambia o termina un desvío; el aviso queda hasta tocar *Entendido*.
+  - **Modo DEMO:** muestra un desvío de ejemplo (marcado *Ejemplo*, solo en el navegador) y, en el Chofer de demostración, otro desvío llega 30 s después de iniciar la ruta.
 - **Cajón lateral con 3 pestañas:**
   1. **Paradas:** asignar parada por zona (clic en un crucero → detecta rutas a 350 m o 600 m, selecciona rutas y publica la parada oficial); mapa de calor; aprobar o rechazar propuestas ciudadanas; editar o eliminar paradas.
   2. **Choferes:** estado de sincronización, buscador (nombre, unidad, placa, ruta, concesionario) y filtros *Todos / Activos / Pausa*; etiquetas **SOS**, **Fuera de ruta** y **Sin señal GPS** (a los 5 min sin señal; a los 15 min el servidor desconecta la unidad); acciones **Ver ruta**, **Activar / Pausar** y **Dar de baja**.
@@ -298,7 +305,7 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | Método | Ruta | Auth Admin | Descripción |
 |---|---|---|---|
 | `GET` | `/api/health` | No | Estado del servidor, base de datos, clientes SSE y conteos de tablas. |
-| `GET` | `/api/state` | No | Instantánea: `drivers`, `hotspots`, últimas 50 `alerts` y `routeOverrides`. |
+| `GET` | `/api/state` | No | Instantánea: `drivers`, `hotspots`, últimas 50 `alerts`, `routeOverrides` y `routeDetours`. |
 | `GET` | `/api/events` | No | Flujo SSE (`?cid=&scope=all\|filtered&routes=&driverId=`). Emite `state`, `loc` y `patch`. |
 | `PATCH` | `/api/events/sub` | No | Cambia el filtro de un cliente SSE y devuelve posiciones compactas activas. |
 | `GET` | `/api/geocode?q=...` | No | Calles, colonias y lugares de Culiacán (Photon + Nominatim, caché 15 min). |
@@ -310,6 +317,9 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | `GET` | `/api/export/:file` | **Sí** | Descarga `drivers.csv`, `stops.csv`, `stops.geojson` o `alerts.csv`. |
 | `PUT` / `PATCH` | `/api/routes/:id/geometry` | **Sí** | Guarda el trazo remapeado (`ida`, `vuelta`, `waypoints`, `kmIda`) en `route_overrides` y lo sincroniza por SSE. |
 | `DELETE` | `/api/routes/:id/geometry` | **Sí** | Restaura la geometría GTFS original de la ruta. |
+| `POST` | `/api/routes/:id/detours` | **Sí** | Crea un desvío (`direction`, `reason`, `closed`, `detour`, `startsAt`, `endsAt`, `active`). Valida que el tramo cerrado siga la ruta y que el desvío empalme con sus extremos. Emite el patch SSE `routeDetour` y registra una alerta. |
+| `PATCH` | `/api/detours/:id` | **Sí** | Activa/desactiva o edita motivo y fechas; incrementa `version` para que los choferes vuelvan a recibir el aviso. |
+| `DELETE` | `/api/detours/:id` | **Sí** | Elimina el desvío (patch SSE `deletedRouteDetourId`). |
 | `GET` | `/api/drivers` | **Sí** | Lista completa del padrón de operadores (con datos personales). |
 | `GET` | `/api/drivers/:id/profile` | Chofer o Admin | Perfil completo de un operador. |
 | `GET` | `/api/registro/config` | No | Indica si el registro verificado está activo y el modo de verificación (simulado/real). |
@@ -345,7 +355,8 @@ La app se conecta a un servidor PostgreSQL con `DATABASE_URL` (por defecto el lo
 5. **`gov_sessions`:** sesiones del Panel de Administración.
 6. **`route_overrides`:** trazos remapeados.
 7. **`driver_registrations`:** registros en curso (huellas de códigos, intentos, reenvíos, caducidad); se purgan solas.
-8. **`app_secrets`:** clave interna generada si no se define `APP_SECRET`.
+8. **`route_detours`:** desvíos de ruta (tramo cerrado y ruta alterna en JSON, motivo, vigencia en milisegundos, `active`, `version`); migración `0003_desvios_de_ruta.sql`.
+9. **`app_secrets`:** clave interna generada si no se define `APP_SECRET`.
 
 **Verificación de licencia e INE:** hoy opera el adaptador `simulado` (marcado «no oficial» en la interfaz). Para conectar el servicio real de gobierno: `GOV_VERIFY_MODE=http` más `LICENCIA_API_URL/KEY` e `INE_API_URL/KEY`, ajustando el contrato en `backend/registro/verificacion.mjs`. Correo y SMS usan adaptadores SMTP y Twilio (`backend/registro/canales.mjs`).
 

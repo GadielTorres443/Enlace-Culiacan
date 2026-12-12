@@ -183,3 +183,29 @@ export function formatRouteOverrideRow(row) {
     updatedAt: row.updated_at || null,
   };
 }
+
+// Dato público: no incluye quién lo creó
+export function formatRouteDetourRow(row) {
+  const safeParse = (raw) => {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  const ms = (v) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: Number(row.id),
+    routeId: row.route_id,
+    direction: row.direction,
+    reason: row.reason,
+    closed: safeParse(row.closed_json),
+    detour: safeParse(row.detour_json),
+    startsAtMs: ms(row.starts_ms),
+    endsAtMs: ms(row.ends_ms),
+    active: Boolean(row.active),
+    version: Number(row.version || 1),
+    updatedAt: row.updated_at || null,
+  };
+}

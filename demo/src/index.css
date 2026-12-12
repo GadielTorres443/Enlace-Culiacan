@@ -5387,3 +5387,128 @@ body[data-app='admin'] .layout-mobile .offline-banner,
   gap: 10px;
   padding: 2px 10px 10px;
 }
+
+/* ============================================================
+   DESVÍOS DE RUTA: tramo cerrado (rojo) y trayecto alterno (morado, rayado)
+   ============================================================ */
+.detour-pin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+.detour-pin.closed { background: #dc2626; }
+.detour-pin.alt { background: #7c3aed; }
+.remap-anchor-pin.detour-anchor { border-color: #dc2626; cursor: default; }
+.remap-anchor-pin.detour-waypoint { border-color: #7c3aed; }
+
+.detour-notice {
+  background: var(--danger-soft);
+  border: 1.5px solid var(--danger);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: calc(0.75rem * var(--text-scale, 1));
+  line-height: 1.35;
+  animation: fc-menu-in var(--menu-dur) var(--menu-ease) backwards;
+}
+.detour-notice-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--danger);
+  font-size: calc(0.82rem * var(--text-scale, 1));
+}
+.detour-notice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink);
+}
+.detour-notice-list li { display: flex; flex-direction: column; gap: 1px; font-weight: 700; overflow-wrap: anywhere; }
+.detour-notice-list small { color: var(--ink-muted); font-weight: 600; font-size: inherit; }
+.detour-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.detour-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.detour-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  border-top: 4px solid #dc2626;
+  border-radius: 2px;
+}
+.detour-swatch.alt { border-top: 4px dashed #7c3aed; }
+.detour-ack { align-self: flex-start; padding: 6px 11px; font-size: calc(0.75rem * var(--text-scale, 1)); }
+
+.detour-list { display: flex; flex-direction: column; gap: 8px; }
+.detour-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: var(--white);
+  border: 1px solid var(--glass-border);
+  animation: fc-menu-in var(--menu-dur) var(--menu-ease) backwards;
+}
+.detour-item.previewing { border-color: #7c3aed; }
+.detour-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.detour-item-top .route-label { min-width: 0; flex: 1; }
+.detour-item-reason { font-size: calc(0.8rem * var(--text-scale, 1)); font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.detour-item-meta { font-size: calc(0.75rem * var(--text-scale, 1)); color: var(--ink-muted); }
+.detour-item-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.detour-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(0.75rem * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.detour-step { display: flex; flex-direction: column; gap: 6px; opacity: 0.62; transition: opacity 0.15s ease; }
+.detour-step.current, .detour-step.done { opacity: 1; }
+.detour-step-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: calc(0.78rem * var(--text-scale, 1));
+  font-weight: 800;
+  color: var(--ink);
+}
+.detour-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--terra-800);
+  color: var(--on-accent, #ffffff);
+  font-size: calc(0.75rem * var(--text-scale, 1));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.detour-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.detour-dates .form-field { min-width: 0; }
+.detour-dates .form-field input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.gov-remap-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .detour-step { transition: none; }
+}

@@ -63,6 +63,8 @@ export default function CityMap({
   mapStyle = 'urban',
   routesVersion = 0,
   routeEditor = null,
+  detours = [],
+  detourEditor = null,
   className = 'gov-map-full',
 }) {
   const mapContainerRef = useRef(null);
@@ -70,6 +72,8 @@ export default function CityMap({
   const tileLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
   const editLayerRef = useRef(null);
+  const detourLayerRef = useRef(null);
+  const detourEditLayerRef = useRef(null);
   const busLayerRef = useRef(null);
   const hotspotLayerRef = useRef(null);
   const officialStopLayerRef = useRef(null);
@@ -78,6 +82,7 @@ export default function CityMap({
   const mapClickCbRef = useRef(onMapClickLocation);
   const selectRouteCbRef = useRef(onSelectRoute);
   const routeEditorCbRef = useRef(routeEditor);
+  const detourEditorCbRef = useRef(detourEditor);
   const hasPassengerLocRef = useRef(Boolean(passengerLocation));
   const bottomInsetRef = useRef(bottomInset);
   const prevRouteIdRef = useRef(selectedRouteId);
@@ -98,6 +103,10 @@ export default function CityMap({
   useEffect(() => {
     routeEditorCbRef.current = routeEditor;
   }, [routeEditor]);
+
+  useEffect(() => {
+    detourEditorCbRef.current = detourEditor;
+  }, [detourEditor]);
 
   useEffect(() => {
     hasPassengerLocRef.current = Boolean(passengerLocation);
@@ -132,10 +141,12 @@ export default function CityMap({
     }
 
     routeLayerRef.current = L.layerGroup().addTo(map);
+    detourLayerRef.current = L.layerGroup().addTo(map);
     hotspotLayerRef.current = L.layerGroup().addTo(map);
     officialStopLayerRef.current = L.layerGroup().addTo(map);
     tripLayerRef.current = L.layerGroup().addTo(map);
     editLayerRef.current = L.layerGroup().addTo(map);
+    detourEditLayerRef.current = L.layerGroup().addTo(map);
     passengerLayerRef.current = L.layerGroup().addTo(map);
     busLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -145,6 +156,10 @@ export default function CityMap({
         Number(e.latlng.lat.toFixed(5)),
         Number(e.latlng.lng.toFixed(5)),
       ];
+      if (detourEditorCbRef.current?.onMapClick) {
+        detourEditorCbRef.current.onMapClick(coords);
+        return;
+      }
       if (routeEditorCbRef.current?.onMapClickAdd && routeEditorCbRef.current.tool === 'add') {
         routeEditorCbRef.current.onMapClickAdd(coords);
         return;
@@ -165,6 +180,8 @@ export default function CityMap({
       tileLayerRef.current = null;
       routeLayerRef.current = null;
       editLayerRef.current = null;
+      detourLayerRef.current = null;
+      detourEditLayerRef.current = null;
       hotspotLayerRef.current = null;
       officialStopLayerRef.current = null;
       tripLayerRef.current = null;
@@ -321,6 +338,106 @@ export default function CityMap({
     }
     prevRouteIdRef.current = selectedRouteId;
   }, [selectedRouteId, mini, routesVersion, editingRouteId, focusKey]);
+
+  // Desvíos en vigor: el tramo cerrado en rojo y, con una ruta elegida, el trayecto alterno (morado, rayado)
+  useEffect(() => {
+    const layer = detourLayerRef.current;
+    if (!layer || !mapRef.current) return;
+    layer.clearLayers();
+    const showingAll = selectedRouteId === 'all';
+    (detours || []).forEach((d) => {
+      if (d.status !== 'active' || (!showingAll && d.routeId !== selectedRouteId)) return;
+      if (!Array.isArray(d.closed) || d.closed.length < 2) return;
+      const route = ROUTES.find((r) => r.id === d.routeId);
+      const routeName = escapeHtml(route?.name || 'Ruta');
+      const reason = escapeHtml(d.reason);
+      const dirLabel = d.direction === 'vuelta' ? 'Vuelta' : 'Ida';
+
+      L.polyline(d.closed, { color: '#ffffff', weight: showingAll ? 7 : 9, opacity: 0.95, interactive: false }).addTo(layer);
+      L.polyline(d.closed, { color: '#dc2626', weight: showingAll ? 4 : 5.5, opacity: 1 })
+        .bindTooltip(`<strong>⛔ Tramo cerrado · ${routeName}</strong> (${dirLabel})<br/>${reason}`, { sticky: true })
+        .addTo(layer);
+      if (showingAll) return;
+
+      const mid = getSegmentMidpoint(d.closed);
+      if (mid) {
+        L.marker(mid, {
+          icon: L.divIcon({ className: '', html: '<div class="detour-pin closed" aria-hidden="true">✕</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+          zIndexOffset: 700,
+        })
+          .bindTooltip(`<strong>Tramo cerrado</strong><br/>${reason}`, { direction: 'top', offset: [0, -10] })
+          .addTo(layer);
+      }
+      if (Array.isArray(d.detour) && d.detour.length >= 2) {
+        L.polyline(d.detour, { color: '#ffffff', weight: 8.5, opacity: 0.9, interactive: false }).addTo(layer);
+        L.polyline(d.detour, { color: '#7c3aed', weight: 5, opacity: 1, dashArray: '10 7' })
+          .bindTooltip(`<strong>↪ Desvío · ${routeName}</strong> (${dirLabel})<br/>Tome este trayecto mientras dure el cierre`, { sticky: true })
+          .addTo(layer);
+        const dMid = getSegmentMidpoint(d.detour);
+        if (dMid) {
+          L.marker(dMid, {
+            icon: L.divIcon({ className: '', html: '<div class="detour-pin alt" aria-hidden="true">↪</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+            zIndexOffset: 700,
+          })
+            .bindTooltip('<strong>Desvío</strong><br/>Trayecto alterno', { direction: 'top', offset: [0, -10] })
+            .addTo(layer);
+        }
+      }
+    });
+  }, [detours, selectedRouteId, routesVersion, mini]);
+
+  // Editor de desvíos del administrador: tramo cerrado, puntos del trayecto alterno y su trazo por calles
+  useEffect(() => {
+    const layer = detourEditLayerRef.current;
+    if (!layer || !mapRef.current) return;
+    layer.clearLayers();
+    if (!detourEditor) return;
+    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], phase = 'closed' } = detourEditor;
+
+    if (closed.length >= 2) {
+      L.polyline(closed, { color: '#ffffff', weight: 9, opacity: 0.95, interactive: false }).addTo(layer);
+      L.polyline(closed, { color: '#dc2626', weight: 5.5, opacity: 1, interactive: false }).addTo(layer);
+    }
+    if (detourPath.length >= 2) {
+      L.polyline(detourPath, { color: '#ffffff', weight: 8.5, opacity: 0.9, interactive: false }).addTo(layer);
+      L.polyline(detourPath, { color: '#7c3aed', weight: 5, opacity: 1, dashArray: '10 7', interactive: false }).addTo(layer);
+    }
+    closedAnchors.forEach((pt, idx) => {
+      L.marker(pt, {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="remap-anchor-pin detour-anchor">${idx === 0 ? 'A' : 'B'}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        }),
+        interactive: false,
+        zIndexOffset: 960,
+      }).addTo(layer);
+    });
+    waypoints.forEach((pt, idx) => {
+      const marker = L.marker(pt, {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="remap-anchor-pin detour-waypoint">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        }),
+        draggable: phase === 'detour',
+        zIndexOffset: 940,
+      })
+        .bindTooltip(`Punto ${idx + 1} del desvío · Arrastra para mover (clic derecho para quitar)`, { direction: 'top', offset: [0, -12] })
+        .addTo(layer);
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        detourEditorCbRef.current?.onDragWaypoint?.(idx, [Number(pos.lat.toFixed(5)), Number(pos.lng.toFixed(5))]);
+      });
+      marker.on('contextmenu', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        L.DomEvent.preventDefault(ev);
+        detourEditorCbRef.current?.onRemoveWaypoint?.(idx);
+      });
+    });
+  }, [detourEditor, mini]);
 
   // Draw Passenger Live Blue GPS Marker + Radius Ring
   useEffect(() => {

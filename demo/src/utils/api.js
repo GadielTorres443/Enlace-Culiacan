@@ -455,6 +455,22 @@ export const api = {
       method: 'DELETE',
     }),
 
+  // Desvíos de ruta (tramo cerrado + trayecto alterno)
+  createRouteDetour: (routeId, payload) =>
+    apiRequest(`/api/routes/${encodeURIComponent(routeId)}/detours`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateRouteDetour: (id, payload) =>
+    apiRequest(`/api/detours/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteRouteDetour: (id) =>
+    apiRequest(`/api/detours/${id}`, {
+      method: 'DELETE',
+    }),
+
   // Alerts
   createAlert: (payload, driverId = null) =>
     driverId

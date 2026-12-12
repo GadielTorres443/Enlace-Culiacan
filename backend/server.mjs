@@ -12,6 +12,7 @@ import {
   formatStopRow,
   formatAlertRow,
   formatRouteOverrideRow,
+  formatRouteDetourRow,
   splitLegacyFullName,
   stripCoords,
   SHARED_POINT_LABEL,
@@ -852,7 +853,12 @@ async function getAllState() {
     .prepare('SELECT * FROM route_overrides ORDER BY updated_at DESC')
     .all())
     .map(formatRouteOverrideRow);
-  return { drivers, hotspots, alerts, routeOverrides };
+  // Desvíos vigentes o terminados hace poco (las apps calculan si están en vigor según la hora)
+  const routeDetours = (await db
+    .prepare('SELECT * FROM route_detours WHERE ends_ms IS NULL OR ends_ms > ? ORDER BY id DESC LIMIT 300')
+    .all(Date.now() - DETOUR_KEEP_MS))
+    .map(formatRouteDetourRow);
+  return { drivers, hotspots, alerts, routeOverrides, routeDetours };
 }
 
 function parseSseSub(rawParams = {}) {
@@ -1039,6 +1045,69 @@ function toCsv(headers, rows) {
     lines.push(r.map(escapeCsvCell).join(','));
   }
   return '\uFEFF' + lines.join('\r\n');
+}
+
+// ============================================================
+// DESVÍOS DE RUTA (tramo cerrado + trayecto alterno)
+// ============================================================
+const DETOUR_KEEP_MS = 7 * 24 * 60 * 60 * 1000; // un desvío terminado se sigue listando una semana
+const DETOUR_MAX_OFF_ROUTE_KM = 0.25; // el tramo cerrado debe ir sobre el trazo de la ruta
+const DETOUR_MAX_GAP_KM = 0.35; // el desvío debe nacer y terminar donde el cierre
+const DETOUR_MAX_MS = 4102444800000; // año 2100
+const DETOUR_MIN_MS = 946684800000; // año 2000
+
+function routePolylineFor(route, direction) {
+  const side = direction === 'vuelta' ? route.vuelta : route.ida;
+  if (Array.isArray(side) && side.length >= 2) return side;
+  return direction === 'ida' && Array.isArray(route.waypoints) && route.waypoints.length >= 2
+    ? route.waypoints
+    : [];
+}
+
+function cleanDetourReason(value) {
+  const reason = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return reason.length >= 3 && reason.length <= 200 ? reason : null;
+}
+
+// undefined = no se envió; null o '' = sin límite; si no, milisegundos UNIX o fecha ISO
+function parseOptionalMs(value) {
+  if (value === undefined) return { given: false };
+  if (value === null || value === '') return { given: true, ms: null };
+  const ms = typeof value === 'number' ? value : Date.parse(String(value));
+  if (!Number.isFinite(ms) || ms < DETOUR_MIN_MS || ms > DETOUR_MAX_MS) return { given: true, invalid: true };
+  return { given: true, ms: Math.round(ms) };
+}
+
+function detourGeometryError(base, closed, detour) {
+  if (closed.length < 2) return 'El tramo cerrado necesita al menos 2 puntos válidos dentro de Culiacán.';
+  if (detour.length < 2) return 'El desvío necesita al menos 2 puntos válidos dentro de Culiacán.';
+  if (closed.some((pt) => getPointToPolylineDistanceKm(pt, base) > DETOUR_MAX_OFF_ROUTE_KM)) {
+    return 'El tramo cerrado debe ir sobre el trazo de la ruta.';
+  }
+  const startsOk = getDistanceKm(detour[0], closed[0]) <= DETOUR_MAX_GAP_KM;
+  const endsOk = getDistanceKm(detour[detour.length - 1], closed[closed.length - 1]) <= DETOUR_MAX_GAP_KM;
+  if (!startsOk || !endsOk) return 'El desvío debe empezar donde inicia el cierre y terminar donde termina.';
+  return null;
+}
+
+// Devuelve el texto del error, o null si la vigencia es válida. `endChanged`: solo entonces el fin debe ser futuro.
+function detourWindowError(startsMs, endsMs, endChanged) {
+  if (endsMs === null) return null;
+  if (startsMs !== null && endsMs <= startsMs) return 'La fecha de fin debe ser posterior a la de inicio.';
+  if (endChanged && endsMs <= Date.now()) return 'La fecha de fin ya pasó. Para terminar el desvío, desactívelo.';
+  return null;
+}
+
+async function announceDetour(badge, route, detourRow, extra) {
+  const routeDetour = formatRouteDetourRow(detourRow);
+  const alert = await insertAlert(
+    'warning',
+    badge,
+    `${route.code} ${route.name}`,
+    `${routeDetour.reason}${extra ? ` · ${extra}` : ''}`
+  );
+  broadcastPatch({ routeDetour, alert });
+  return { routeDetour, alert };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1394,6 +1463,106 @@ const server = http.createServer(async (req, res) => {
       );
       broadcastPatch({ deletedRouteOverrideId: routeId, alert });
       return sendJson(req, res, 200, { deletedRouteId: routeId, alert });
+    }
+
+    // ============================================================
+    // DESVÍOS DE RUTA: el administrador define el tramo cerrado y el trayecto alterno
+    // ============================================================
+    const detourCreateMatch = pathname.match(/^\/api\/routes\/([^/]+)\/detours$/);
+    if (req.method === 'POST' && detourCreateMatch) {
+      const session = await requireGovAuth(req, res, url);
+      if (!session) return;
+      const routeId = safeDecodeParam(detourCreateMatch[1]);
+      const route = routeId ? ROUTES_BY_ID.get(routeId) : null;
+      if (!route) return sendJson(req, res, 404, { error: 'Ruta oficial no encontrada.' });
+
+      const body = await readBody(req);
+      const direction = body.direction === 'vuelta' ? 'vuelta' : 'ida';
+      const base = routePolylineFor(route, direction);
+      if (base.length < 2) {
+        return sendJson(req, res, 400, {
+          error: `${route.name} no tiene trazo de ${direction === 'vuelta' ? 'Vuelta' : 'Ida'}.`,
+        });
+      }
+      const reason = cleanDetourReason(body.reason);
+      if (!reason) {
+        return sendJson(req, res, 400, { error: 'Escriba el motivo del desvío (de 3 a 200 caracteres).' });
+      }
+      const closed = sanitizeCoordList(body.closed, 1500);
+      const detour = sanitizeCoordList(body.detour, 1500);
+      const geoError = detourGeometryError(base, closed, detour);
+      if (geoError) return sendJson(req, res, 400, { error: geoError });
+
+      const starts = parseOptionalMs(body.startsAt);
+      const ends = parseOptionalMs(body.endsAt);
+      if (starts.invalid || ends.invalid) {
+        return sendJson(req, res, 400, { error: 'La fecha de inicio o de fin no es válida.' });
+      }
+      const windowError = detourWindowError(starts.ms ?? null, ends.ms ?? null, true);
+      if (windowError) return sendJson(req, res, 400, { error: windowError });
+
+      const createdBy = session.display_name || session.username || 'Admin';
+      const row = await db
+        .prepare(
+          `INSERT INTO route_detours (route_id, direction, reason, closed_json, detour_json, starts_ms, ends_ms, active, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+        )
+        .get(
+          routeId,
+          direction,
+          reason,
+          JSON.stringify(closed),
+          JSON.stringify(detour),
+          starts.ms ?? null,
+          ends.ms ?? null,
+          body.active === false ? 0 : 1,
+          createdBy
+        );
+      const out = await announceDetour('Desvío de ruta', route, row, `creado por ${createdBy}`);
+      return sendJson(req, res, 201, out);
+    }
+
+    const detourMatch = pathname.match(/^\/api\/detours\/(\d{1,15})$/);
+    if ((req.method === 'PATCH' || req.method === 'DELETE') && detourMatch) {
+      if (!(await requireGovAuth(req, res, url))) return;
+      const detourId = Number(detourMatch[1]);
+      const row = await db.prepare('SELECT * FROM route_detours WHERE id = ?').get(detourId);
+      if (!row) return sendJson(req, res, 404, { error: 'Desvío no encontrado.' });
+      const route = ROUTES_BY_ID.get(row.route_id) || { code: row.route_id, name: '' };
+
+      if (req.method === 'DELETE') {
+        await db.prepare('DELETE FROM route_detours WHERE id = ?').run(detourId);
+        const alert = await insertAlert('warning', 'Desvío eliminado', `${route.code} ${route.name}`, row.reason);
+        broadcastPatch({ deletedRouteDetourId: detourId, alert });
+        return sendJson(req, res, 200, { deletedDetourId: detourId, alert });
+      }
+
+      const body = await readBody(req);
+      const reason = body.reason === undefined ? row.reason : cleanDetourReason(body.reason);
+      if (!reason) {
+        return sendJson(req, res, 400, { error: 'Escriba el motivo del desvío (de 3 a 200 caracteres).' });
+      }
+      const starts = parseOptionalMs(body.startsAt);
+      const ends = parseOptionalMs(body.endsAt);
+      if (starts.invalid || ends.invalid) {
+        return sendJson(req, res, 400, { error: 'La fecha de inicio o de fin no es válida.' });
+      }
+      const startsMs = starts.given ? starts.ms : row.starts_ms === null ? null : Number(row.starts_ms);
+      const endsMs = ends.given ? ends.ms : row.ends_ms === null ? null : Number(row.ends_ms);
+      const windowError = detourWindowError(startsMs, endsMs, ends.given);
+      if (windowError) return sendJson(req, res, 400, { error: windowError });
+      const active = typeof body.active === 'boolean' ? (body.active ? 1 : 0) : row.active;
+
+      const saved = await db
+        .prepare(
+          `UPDATE route_detours
+           SET reason = ?, starts_ms = ?, ends_ms = ?, active = ?, version = version + 1, updated_at = app_now()
+           WHERE id = ? RETURNING *`
+        )
+        .get(reason, startsMs, endsMs, active, detourId);
+      const badge =
+        active !== row.active ? (active ? 'Desvío activado' : 'Desvío desactivado') : 'Desvío actualizado';
+      return sendJson(req, res, 200, await announceDetour(badge, route, saved));
     }
 
     // ============================================================

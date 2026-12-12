@@ -27,6 +27,7 @@ import {
   Siren,
   WifiOff,
   Waypoints,
+  Construction,
   Moon,
   Sun,
   Snowflake,
@@ -34,6 +35,7 @@ import {
 import CityMap from './CityMap';
 import ReportsPanel from './ReportsPanel';
 import RouteRemapDrawer from './RouteRemapDrawer';
+import RouteDetourDrawer from './RouteDetourDrawer';
 import SettingsPanel from './SettingsPanel';
 import SettingsSection from './SettingsSection';
 import usePresence from '../hooks/usePresence';
@@ -105,6 +107,10 @@ export default function GovDashboard({
   onRejectHotspot,
   routesVersion = 0,
   routeOverrides = [],
+  detours = [],
+  onCreateDetour,
+  onUpdateDetour,
+  onDeleteDetour,
   onSaveRouteGeometry,
   onResetRouteGeometry,
   alerts,
@@ -175,6 +181,11 @@ export default function GovDashboard({
   const [remapSuccess, setRemapSuccess] = useState('');
   const [confirmExitRemap, setConfirmExitRemap] = useState(false);
   const [confirmResetRemap, setConfirmResetRemap] = useState(false);
+
+  // Desvíos de ruta (tramo cerrado + trayecto alterno)
+  const [detourMode, setDetourMode] = useState(false);
+  const [detourEditor, setDetourEditor] = useState(null);
+  const editorMode = remapMode || detourMode;
 
   const routeMenuRef = useRef(null);
   const govMenuRef = useRef(null);
@@ -436,6 +447,15 @@ export default function GovDashboard({
       setRemapShowRouteList(true);
       setRemapSearch('');
     }
+  };
+
+  const openDetourMode = () => {
+    setPlacingStop(false);
+    setPendingStopCoords(null);
+    setGovMenuOpen(false);
+    setRouteMenuOpen(false);
+    setDrawerOpen(true);
+    setDetourMode(true);
   };
 
   const closeRemapModeNow = () => {
@@ -781,7 +801,7 @@ export default function GovDashboard({
   ]);
 
   // En el remapeo, las unidades, paradas y zonas de ejemplo estorban para ver el trazo
-  const hideExamples = remapMode && demoMode;
+  const hideExamples = editorMode && demoMode;
 
   // El zoom del mapa va justo debajo de los controles, ocupen las filas que ocupen
   const canvasRef = useRef(null);
@@ -799,7 +819,7 @@ export default function GovDashboard({
   return (
     <section
       ref={canvasRef}
-      className={`gov-canvas ${drawerOpen ? '' : 'drawer-closed'} ${remapMode ? 'remap-active' : ''} ${
+      className={`gov-canvas ${drawerOpen ? '' : 'drawer-closed'} ${editorMode ? 'remap-active' : ''} ${
         darkMode ? 'admin-dark' : ''
       }`}
       aria-label="Panel de Administración de Movilidad de Culiacán"
@@ -822,8 +842,8 @@ export default function GovDashboard({
         passengerLocation={null}
         radiusKm={null}
         onMapClickLocation={placingStop ? (coords) => setPendingStopCoords(coords) : null}
-        showHeatmap={showHeatmap && !remapMode}
-        hotspots={remapMode ? NO_ITEMS : hotspots}
+        showHeatmap={showHeatmap && !editorMode}
+        hotspots={editorMode ? NO_ITEMS : hotspots}
         officialStops={
           hideExamples
             ? NO_ITEMS
@@ -847,6 +867,8 @@ export default function GovDashboard({
         mapStyle={mapStyle}
         routesVersion={routesVersion}
         routeEditor={activeRouteEditor}
+        detours={detours}
+        detourEditor={detourEditor}
         className="gov-map-full"
       />
 
@@ -1012,12 +1034,24 @@ export default function GovDashboard({
           className={`gov-remap-trigger ${remapMode ? 'active' : ''}`}
           onClick={() => (remapMode ? handleRequestExitRemap() : openRemapMode())}
           aria-pressed={remapMode}
+          disabled={detourMode}
           title="Abrir editor visual para remapear el trazo de rutas por calles y avenidas"
         >
           <Waypoints size={15} />
           <span>{remapMode ? 'Editando ruta' : 'Remapear ruta'}</span>
         </button>
-        {demoMode && !remapMode && (
+        <button
+          type="button"
+          className={`gov-remap-trigger ${detourMode ? 'active' : ''}`}
+          onClick={() => (detourMode ? setDetourMode(false) : openDetourMode())}
+          aria-pressed={detourMode}
+          disabled={remapMode}
+          title="Agregar un desvío cuando un tramo de ruta esté cerrado por una obra o un evento"
+        >
+          <Construction size={15} />
+          <span>Desvíos{detours.filter((d) => d.status === 'active').length > 0 ? ` (${detours.filter((d) => d.status === 'active').length})` : ''}</span>
+        </button>
+        {demoMode && !editorMode && (
           <div className="gov-demo-strip" role="status">
             <FlaskConical size={15} aria-hidden="true" />
             MODO DEMO · cifras y unidades de ejemplo, no son datos reales
@@ -1040,7 +1074,7 @@ export default function GovDashboard({
       )}
 
       {/* Bottom-Left Floating Impact Metrics (hidden cleanly during active remap to maximize map room) */}
-      {!remapMode && (
+      {!editorMode && (
       <div className="floating-kpi-dock" aria-label="Indicadores en vivo">
         {demoMode ? (
           <>
@@ -1123,10 +1157,21 @@ export default function GovDashboard({
 
       {/* Floating Right Inspector Drawer */}
       <aside
-        className={`gov-drawer ${drawerOpen ? '' : 'closed'} ${remapMode ? 'remap-active' : ''}`}
-        aria-label={remapMode ? 'Editor para remapear rutas' : 'Panel de decisiones'}
+        className={`gov-drawer ${drawerOpen ? '' : 'closed'} ${editorMode ? 'remap-active' : ''}`}
+        aria-label={detourMode ? 'Desvíos de ruta' : remapMode ? 'Editor para remapear rutas' : 'Panel de decisiones'}
       >
-        {remapMode ? (
+        {detourMode ? (
+          <RouteDetourDrawer
+            detours={detours}
+            demoMode={demoMode}
+            onExit={() => setDetourMode(false)}
+            onEditorChange={setDetourEditor}
+            onSelectRoute={onSelectRoute}
+            onCreate={onCreateDetour}
+            onUpdate={onUpdateDetour}
+            onDelete={onDeleteDetour}
+          />
+        ) : remapMode ? (
           <RouteRemapDrawer
             selectedRoute={remapSelectedRoute}
             showRouteList={remapShowRouteList}

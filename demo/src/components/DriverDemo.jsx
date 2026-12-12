@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import DriverApp from './DriverApp';
 import { ROUTES, DEFAULT_ROUTE_ID, getDistanceKm } from '../data/culiacanRoutes';
 import { realDriverToBus } from '../utils/driverBus';
+import { buildSampleDetour } from '../utils/detours';
 
 // Modo DEMO de la app del Chofer: todo vive en memoria. Este componente no usa la API,
 // así que nada de lo que se haga aquí llega al servidor ni a la base de datos.
@@ -12,6 +13,12 @@ const METERS_PER_SEC = 11; // unos 40 km/h
 const PEER_LEAD_M = 2000; // segunda unidad por delante, para el radar de separación
 const FIRST_RAMP_MS = 9000;
 const NEXT_RAMP_MS = 45000;
+const LIVE_DETOUR_MS = 30000; // un segundo desvío llega con la jornada en curso, para ver el aviso en tiempo real
+
+const sampleDetours = (routeId, withLive = false) =>
+  [1, ...(withLive ? [2] : [])]
+    .map((n) => buildSampleDetour(ROUTES.find((r) => r.id === routeId), { n }))
+    .filter(Boolean);
 
 const SAMPLE_DRIVER = {
   id: DEMO_ID,
@@ -81,6 +88,8 @@ export default function DriverDemo(props) {
   const [driver, setDriver] = useState(SAMPLE_DRIVER);
   const [meters, setMeters] = useState(0);
   const [traveled, setTraveled] = useState(0);
+  // Desvíos de ejemplo: uno ya vigente al iniciar y otro que llega a los 30 s de la jornada
+  const [detours, setDetours] = useState(() => sampleDetours(DEFAULT_ROUTE_ID));
 
   const active = driver?.status === 'active';
   const patch = (changes) => setDriver((d) => (d ? { ...d, ...changes } : d));
@@ -93,6 +102,12 @@ export default function DriverDemo(props) {
     }, 1000);
     return () => clearInterval(timer);
   }, [active]);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setTimeout(() => setDetours(sampleDetours(driver.routeId, true)), LIVE_DETOUR_MS);
+    return () => clearTimeout(timer);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Un pasajero ficticio pide rampa durante la jornada
   const canRequestRamp = active && driver.accessible && !driver.rampRequested;
@@ -133,6 +148,7 @@ export default function DriverDemo(props) {
   const startShift = (routeId, direction) => {
     setMeters(0);
     setTraveled(0);
+    setDetours(sampleDetours(routeId));
     patch({ status: 'active', routeId, direction, shiftStartedMs: Date.now(), rampsAssisted: 0 });
   };
 
@@ -142,6 +158,7 @@ export default function DriverDemo(props) {
       distanceKm: traveled / 1000,
       rampsAssisted: driver.rampsAssisted,
     };
+    setDetours(sampleDetours(driver.routeId));
     patch({
       status: 'offline',
       shiftStartedMs: null,
@@ -157,6 +174,7 @@ export default function DriverDemo(props) {
       {...props}
       demo
       demoMode={false}
+      detours={detours}
       buses={buses}
       myDriver={driver}
       passengerLocation={null}

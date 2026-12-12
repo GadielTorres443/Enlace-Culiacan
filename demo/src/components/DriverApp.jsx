@@ -48,6 +48,8 @@ import {
   stopMatchesRoute,
 } from '../data/culiacanRoutes';
 import { speakText, playProximityChime } from '../utils/accessibility';
+import DetourNotice from './DetourNotice';
+import { activeDetours, detourKey } from '../utils/detours';
 
 const CONCESSIONAIRES = [
   'Alianza de Camiones Urbanos de Culiacán',
@@ -121,6 +123,7 @@ export default function DriverApp({
   buses,
   officialStops = [],
   routesVersion = 0,
+  detours = [],
   myDriver,
   onRegisterDriver,
   onRecoverDriver,
@@ -339,6 +342,42 @@ export default function DriverApp({
     }
     prevRampRequestedRef.current = requested;
   }, [currentBus?.rampRequested, currentBus?.rampStopName, route.stops]);
+
+  // Desvíos de la ruta: aviso al iniciar la jornada y, si algo cambia mientras está en ruta, en tiempo real
+  const routeDetours = useMemo(() => activeDetours(detours, route.id), [detours, route.id]);
+  const standbyDetours = useMemo(() => activeDetours(detours, standbyRouteId), [detours, standbyRouteId]);
+  const [detourAcks, setDetourAcks] = useState(() => new Set());
+  const prevDetoursRef = useRef(null);
+  const unackedDetours = routeDetours.filter((d) => !detourAcks.has(detourKey(d)));
+  const routeDetourKeys = routeDetours.map(detourKey).join('|');
+  const handleAckDetours = () =>
+    setDetourAcks((prev) => new Set([...prev, ...routeDetours.map(detourKey)]));
+
+  useEffect(() => {
+    if (!isOnShift) {
+      prevDetoursRef.current = null;
+      setDetourAcks(new Set());
+      return;
+    }
+    const prev = prevDetoursRef.current; // null = la jornada acaba de empezar
+    const current = new Map(routeDetours.map((d) => [d.id, detourKey(d)]));
+    prevDetoursRef.current = current;
+    const fresh = routeDetours.filter((d) => prev === null || prev.get(d.id) !== current.get(d.id));
+    const ended = prev ? [...prev.keys()].filter((id) => !current.has(id)) : [];
+    if (fresh.length > 0) {
+      playProximityChime();
+      speakText(
+        prev === null
+          ? 'Atención: esta ruta se actualizó. Hay un desvío vigente. Revise el mapa.'
+          : 'Atención: la ruta se actualizó. Hay un desvío nuevo o modificado. Revise el mapa.',
+        voiceEnabled
+      );
+    }
+    if (ended.length > 0) {
+      showFeedback('El desvío terminó: la ruta vuelve a su trazo normal', 6000);
+      speakText('El desvío terminó. La ruta vuelve a su trazo normal.', voiceEnabled);
+    }
+  }, [isOnShift, routeDetourKeys]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Compute nearest upcoming stop on active route (official stops + GTFS stops)
   const nextStopInfo = useMemo(() => {
@@ -832,6 +871,8 @@ export default function DriverApp({
             ? '🚨 AUXILIO VIAL ACTIVO'
             : currentBus.rampRequested
             ? '♿ RAMPA SOLICITADA'
+            : unackedDetours.length > 0
+            ? '🚧 RUTA ACTUALIZADA: DESVÍO'
             : `${currentBus.unitCode} · ${currentBus.routeName}`}
         </div>
         <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)' }} className="tabular">
@@ -841,7 +882,7 @@ export default function DriverApp({
       </div>
       <span
         className={`pill-badge ${
-          currentBus.emergencyActive || isBunching
+          currentBus.emergencyActive || isBunching || unackedDetours.length > 0
             ? 'danger'
             : currentBus.rampRequested
             ? 'access'
@@ -854,6 +895,8 @@ export default function DriverApp({
           ? 'SOS'
           : currentBus.rampRequested
           ? '♿ Rampa'
+          : unackedDetours.length > 0
+          ? '🚧 Aviso'
           : currentBus.offRoute
           ? 'Desvío'
           : isBunching
@@ -1455,6 +1498,11 @@ export default function DriverApp({
               </div>
             </div>
 
+            <DetourNotice
+              detours={standbyDetours}
+              heading="Esta ruta se actualizó con un desvío"
+            />
+
             <AcSwitch
               compact
               id="standby-ac"
@@ -1507,6 +1555,7 @@ export default function DriverApp({
             buses={buses}
             officialStops={officialStops}
             routesVersion={routesVersion}
+            detours={detours}
             selectedRouteId={currentBus.routeId}
             activeBusId={currentBus.id}
             passengerLocation={
@@ -1621,6 +1670,14 @@ export default function DriverApp({
                 </div>
               </div>
             )}
+
+            {/* Ruta actualizada: desvío vigente (al iniciar o en tiempo real) */}
+            <DetourNotice
+              detours={unackedDetours}
+              heading="Ruta actualizada: desvío vigente"
+              alert
+              onAck={handleAckDetours}
+            />
 
             {/* Off-Route Deviation Alert Banner */}
             {currentBus.offRoute && (
