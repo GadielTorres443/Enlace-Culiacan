@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Search, ChevronDown, X } from 'lucide-react';
 import { ROUTES, normalizeText } from '../data/culiacanRoutes';
 import usePresence from '../hooks/usePresence';
+import RouteLabel from './RouteLabel';
+import { prefersReducedMotion } from '../utils/motion';
 
 /**
  * Reusable alphabetical (A-Z) accent-insensitive searchable route selector
@@ -13,6 +15,7 @@ export default function RouteSearchSelect({
   onChange,
   ariaLabel = 'Buscar y seleccionar ruta oficial',
   placeholder = 'Buscar ruta (A–Z o clave)...',
+  ...ariaProps
 }) {
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
@@ -24,7 +27,7 @@ export default function RouteSearchSelect({
 
   useEffect(() => {
     if (open && dropdownRef.current) {
-      dropdownRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      dropdownRef.current.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
   }, [open]);
 
@@ -65,14 +68,14 @@ export default function RouteSearchSelect({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label={ariaLabel}
+        aria-label={selectedRoute ? `${ariaLabel}: ${selectedRoute.name} (${selectedRoute.code})` : ariaLabel}
+        {...ariaProps}
       >
         {selectedRoute ? (
           <>
             <span className="dot" style={{ background: selectedRoute.color, width: 9, height: 9 }} />
-            <span className="route-search-trigger-text">
-              {selectedRoute.name} <small>({selectedRoute.code})</small>
-            </span>
+            <span className="route-search-trigger-text">{selectedRoute.name}</span>
+            <span className="route-label-code">{selectedRoute.code}</span>
           </>
         ) : (
           <span className="route-search-trigger-text" style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
@@ -141,17 +144,7 @@ export default function RouteSearchSelect({
                       setQuery('');
                     }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: 1 }}>
-                      <span className="dot" style={{ background: r.color }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {r.name} <span style={{ opacity: 0.72 }}>({r.code})</span>
-                      </span>
-                    </span>
-                    {r.isRemapped && (
-                      <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
-                        Actualizada
-                      </span>
-                    )}
+                    <RouteLabel route={r} />
                   </button>
                 );
               })

@@ -76,6 +76,8 @@ function DriverVerification({ drv }) {
   );
 }
 
+const NO_ITEMS = [];
+
 export default function GovDashboard({
   buses,
   registeredDrivers = [],
@@ -662,7 +664,7 @@ export default function GovDashboard({
       if (ok !== false) {
         setRemapDirty(false);
         setConfirmExitRemap(false);
-        setRemapSuccess('Ruta actualizada y guardada en base de datos.');
+        setRemapSuccess('Ruta actualizada y guardada.');
         if (remapSuccessTimerRef.current) clearTimeout(remapSuccessTimerRef.current);
         remapSuccessTimerRef.current = setTimeout(() => {
           setRemapSuccess('');
@@ -670,7 +672,7 @@ export default function GovDashboard({
         }, 4500);
       }
     } catch (err) {
-      setRemapError(err.message || 'No fue posible guardar la ruta en la base de datos.');
+      setRemapError(err.message || 'No fue posible guardar la ruta.');
     } finally {
       setSavingRemap(false);
     }
@@ -713,7 +715,7 @@ export default function GovDashboard({
         setUndoStack([]);
         setRedoStack([]);
         setRemapDirty(false);
-        setRemapSuccess('Geometría oficial original restaurada en base de datos.');
+        setRemapSuccess('Trazo oficial original restaurado.');
       }
     } catch (err) {
       setRemapError(err.message || 'No fue posible restaurar la ruta original.');
@@ -777,8 +779,25 @@ export default function GovDashboard({
     handleMapClickAddAnchor,
   ]);
 
+  // En el remapeo, las unidades, paradas y zonas de ejemplo estorban para ver el trazo
+  const hideExamples = remapMode && demoMode;
+
+  // El zoom del mapa va justo debajo de los controles, ocupen las filas que ocupen
+  const canvasRef = useRef(null);
+  const topControlsRef = useRef(null);
+  useEffect(() => {
+    const controls = topControlsRef.current;
+    if (!controls || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      canvasRef.current?.style.setProperty('--gov-controls-bottom', `${controls.offsetTop + controls.offsetHeight}px`);
+    });
+    observer.observe(controls);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section
+      ref={canvasRef}
       className={`gov-canvas ${drawerOpen ? '' : 'drawer-closed'} ${remapMode ? 'remap-active' : ''} ${
         darkMode ? 'admin-dark' : ''
       }`}
@@ -786,7 +805,7 @@ export default function GovDashboard({
     >
       {/* Full-bleed Map of Culiacán: ALL active units + official Government stops + Live Route Remap Editor */}
       <CityMap
-        buses={buses}
+        buses={hideExamples ? NO_ITEMS : buses}
         selectedRouteId={selectedRouteId}
         onSelectRoute={
           placingStop
@@ -802,10 +821,12 @@ export default function GovDashboard({
         passengerLocation={null}
         radiusKm={null}
         onMapClickLocation={placingStop ? (coords) => setPendingStopCoords(coords) : null}
-        showHeatmap={showHeatmap}
-        hotspots={hotspots}
+        showHeatmap={showHeatmap && !remapMode}
+        hotspots={remapMode ? NO_ITEMS : hotspots}
         officialStops={
-          pendingStopCoords
+          hideExamples
+            ? NO_ITEMS
+            : pendingStopCoords
             ? [
                 ...officialStops,
                 {
@@ -829,7 +850,7 @@ export default function GovDashboard({
       />
 
       {/* Top-Left Clean Floating Controls: Alphabetical Route Menu + Map Layer Switcher */}
-      <div className="gov-top-controls">
+      <div className="gov-top-controls" ref={topControlsRef}>
         <div className="gov-route-menu-wrap" ref={routeMenuRef}>
           <button
             type="button"
@@ -845,9 +866,10 @@ export default function GovDashboard({
             )}
             <span className="gov-route-trigger-label">
               {selectedRouteObj
-                ? `${selectedRouteObj.name} (${selectedRouteObj.code})`
+                ? selectedRouteObj.name
                 : `Todas las rutas (${ROUTES.length})`}
             </span>
+            {selectedRouteObj && <span className="route-label-code">{selectedRouteObj.code}</span>}
             <ChevronDown size={15} color="var(--ink-muted)" />
           </button>
 
@@ -1237,26 +1259,24 @@ export default function GovDashboard({
                 {demoMode ? 'Modo DEMO · 47 rutas simuladas' : `Operación real · ${ROUTES.length} rutas`}
               </div>
 
+              {govUser && (
               <button
                 type="button"
                 className="btn-soft drawer-auth-btn"
                 style={{
-                  background: govUser ? 'var(--ok-soft)' : undefined,
-                  color: govUser ? 'var(--ok)' : undefined,
-                  borderColor: govUser ? 'var(--ok)' : undefined,
+                  background: 'var(--ok-soft)',
+                  color: 'var(--ok)',
+                  borderColor: 'var(--ok)',
                 }}
-                onClick={() => {
-                  if (govUser) {
-                    setGovMenuOpen((v) => !v);
-                  } else if (onOpenGovLogin) {
-                    onOpenGovLogin();
-                  }
-                }}
-                title={govUser ? `Sesión activa: ${govUser.displayName}` : 'Iniciar sesión institucional'}
+                onClick={() => setGovMenuOpen((v) => !v)}
+                aria-expanded={govMenuOpen}
+                title="Exportar reportes y cerrar sesión"
               >
-                {govUser ? <ShieldCheck size={13} /> : <Lock size={13} />}
-                {govUser ? 'Oficial' : 'Acceder'}
+                <ShieldCheck size={13} />
+                <span className="drawer-auth-name">{govUser.username}</span>
+                <ChevronDown size={13} aria-hidden="true" />
               </button>
+              )}
             </div>
 
             {govUser && govMenuPresence.mounted && (

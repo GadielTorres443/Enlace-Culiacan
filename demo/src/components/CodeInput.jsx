@@ -5,8 +5,8 @@ import React, { useEffect, useRef } from 'react';
 export default function CodeInput({ value, onChange, onComplete, length = 6, invalid = false, disabled = false, label, autoFocus = true, shakeKey = 0 }) {
   const ref = useRef(null);
   useEffect(() => {
-    if (autoFocus) ref.current?.focus();
-  }, [autoFocus, shakeKey]);
+    if (autoFocus && !disabled) ref.current?.focus();
+  }, [autoFocus, disabled, shakeKey]);
 
   const handle = (e) => {
     const next = e.target.value.replace(/\D/g, '').slice(0, length);

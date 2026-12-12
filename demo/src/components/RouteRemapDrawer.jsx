@@ -16,6 +16,7 @@ import {
   Route as RouteIcon,
 } from 'lucide-react';
 import { ROUTES, normalizeText } from '../data/culiacanRoutes';
+import RouteLabel from './RouteLabel';
 
 /**
  * Dedicated Route Remapper panel rendered inside the Admin drawer.
@@ -146,8 +147,7 @@ export default function RouteRemapDrawer({
               />
               <div style={{ minWidth: 0 }}>
                 <div className="remap-selected-name">
-                  {selectedRoute.name}{' '}
-                  <span style={{ opacity: 0.72, fontWeight: 700 }}>({selectedRoute.code})</span>
+                  {selectedRoute.code} · {selectedRoute.name}
                 </div>
                 <div className="remap-selected-meta tabular">
                   {anchorCount} puntos de control · {isDirty ? 'Cambios sin guardar' : 'Sincronizada'}
@@ -172,7 +172,7 @@ export default function RouteRemapDrawer({
               autoFocus
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar ruta para remapear (A–Z o clave)..."
+              placeholder="Buscar ruta o clave"
               aria-label="Buscar ruta entre las 47 oficiales para remapear"
             />
             {searchQuery && (
@@ -225,22 +225,7 @@ export default function RouteRemapDrawer({
                       className={`remap-route-item ${isCurrent ? 'active' : ''}`}
                       onClick={() => onPickRoute(route.id)}
                     >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                        <span className="dot" style={{ background: route.color, width: 9, height: 9 }} />
-                        <span style={{ minWidth: 0, textAlign: 'left' }}>
-                          <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {route.name} <span style={{ opacity: 0.72, fontWeight: 700 }}>({route.code})</span>
-                          </strong>
-                          <small style={{ color: 'var(--ink-muted)', fontSize: 'calc(0.75rem * var(--text-scale, 1))' }}>
-                            {route.kmIda} km Ida · {route.zone}
-                          </small>
-                        </span>
-                      </span>
-                      {isCustom && (
-                        <span className="pill-badge access" style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', flexShrink: 0 }}>
-                          Editada
-                        </span>
-                      )}
+                      <RouteLabel route={route} detail={isCustom && !route.isRemapped ? `Editada · ${route.zone}` : route.zone} />
                     </button>
                   );
                 })}
@@ -431,10 +416,10 @@ export default function RouteRemapDrawer({
           >
             <Save size={16} />
             {saving
-              ? 'Guardando en base de datos...'
+              ? 'Guardando ruta...'
               : snappingBusy
               ? 'Ajustando calles...'
-              : 'Guardar ruta en BD'}
+              : 'Guardar ruta'}
           </button>
         </div>
       )}

@@ -8,6 +8,7 @@ import {
   stopMatchesRoute,
 } from '../data/culiacanRoutes';
 import { getSegmentMidpoint } from '../utils/routeEditorMath';
+import { prefersReducedMotion } from '../utils/motion';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -103,8 +104,13 @@ export default function CityMap({
   }, [passengerLocation]);
 
   useEffect(() => {
+    // Al subir o bajar el panel, lo que estaba centrado sigue en el centro de la parte visible del mapa
+    const shift = (bottomInset - bottomInsetRef.current) / 2;
     bottomInsetRef.current = bottomInset;
-  }, [bottomInset]);
+    if (mini && shift && mapRef.current) {
+      mapRef.current.panBy([0, shift], { animate: !prefersReducedMotion(), duration: 0.28 });
+    }
+  }, [bottomInset, mini]);
 
   // Initialize Leaflet map
   useEffect(() => {
@@ -115,6 +121,10 @@ export default function CityMap({
       zoom: 12,
       zoomControl: !mini,
       attributionControl: !mini,
+      zoomAnimation: !prefersReducedMotion(),
+      fadeAnimation: !prefersReducedMotion(),
+      markerZoomAnimation: !prefersReducedMotion(),
+      inertia: !prefersReducedMotion(),
     });
 
     if (!mini && map.zoomControl) {
@@ -288,8 +298,11 @@ export default function CityMap({
       if (!showingAll && visibleRoutes[0] && !hasPassengerLocRef.current) {
         const bounds = L.latLngBounds(visibleRoutes[0].waypoints);
         mapRef.current.fitBounds(bounds, {
-          paddingTopLeft: mini ? [20, 68] : [70, 70],
-          paddingBottomRight: mini ? [20, bottomInsetRef.current + 20] : [70, 70],
+          // Arriba van dos filas de controles; con el panel subido se reserva un mínimo de mapa
+          paddingTopLeft: mini ? [20, 116] : [70, 70],
+          paddingBottomRight: mini
+            ? [20, Math.max(20, Math.min(bottomInsetRef.current + 20, mapRef.current.getSize().y - 236))]
+            : [70, 70],
           maxZoom: 14,
         });
       } else if (showingAll && prevRouteIdRef.current !== 'all') {
@@ -300,9 +313,9 @@ export default function CityMap({
             [targetPt.x, targetPt.y + bottomInsetRef.current / 2 - 20],
             12
           );
-          map.setView(offsetCenter, 12, { animate: true });
+          map.setView(offsetCenter, 12, { animate: !prefersReducedMotion() });
         } else {
-          mapRef.current.setView(CULIACAN_CENTER, 12, { animate: true });
+          mapRef.current.setView(CULIACAN_CENTER, 12, { animate: !prefersReducedMotion() });
         }
       }
     }
@@ -361,7 +374,7 @@ export default function CityMap({
         [targetPoint.x, targetPoint.y + bottomInset / 2 - 20],
         map.getZoom()
       );
-      map.panTo(offsetLatLng, { animate: true, duration: 0.35 });
+      map.panTo(offsetLatLng, { animate: !prefersReducedMotion(), duration: 0.35 });
     }
   }, [passengerLocation, recenterTick, radiusKm, mini, bottomInset]);
 
@@ -375,7 +388,7 @@ export default function CityMap({
       [targetPoint.x, targetPoint.y + bottomInsetRef.current / 2 - 24],
       zoom
     );
-    map.setView(offsetLatLng, zoom, { animate: true });
+    map.setView(offsetLatLng, zoom, { animate: !prefersReducedMotion() });
   }, [focusStepCoords]);
 
   // Draw complete door-to-door "¿A dónde vas?" Trip Plan (supports 0, 1, or 2 transfers + real OSRM street walks)
@@ -583,7 +596,7 @@ export default function CityMap({
           [pt.x, pt.y + bottomInsetRef.current / 2 - 24],
           zoom
         );
-        map.setView(offsetCenter, zoom, { animate: true });
+        map.setView(offsetCenter, zoom, { animate: !prefersReducedMotion() });
       } else {
         const bounds = L.latLngBounds(boundsPts);
         mapRef.current.fitBounds(bounds, {
@@ -1000,7 +1013,7 @@ export default function CityMap({
             [targetPoint.x, targetPoint.y + bottomInsetRef.current / 2 - 20],
             map.getZoom()
           );
-          map.panTo(offsetLatLng, { animate: true, duration: 0.45 });
+          map.panTo(offsetLatLng, { animate: !prefersReducedMotion(), duration: 0.45 });
         }
       }
     });

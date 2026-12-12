@@ -30,7 +30,8 @@ import {
 import CityMap from './CityMap';
 import DraggableSheet from './DraggableSheet';
 import DriverRegistration from './DriverRegistration';
-import AcSwitch from './AcSwitch';
+import { AcSwitch, RampSwitch } from './SwitchCard';
+import useFormErrors from '../hooks/useFormErrors';
 import { api } from '../utils/api';
 import { getLastAc, rememberAc } from '../utils/acPref';
 import RouteSearchSelect from './RouteSearchSelect';
@@ -206,6 +207,8 @@ export default function DriverApp({
   const onUpdateLocationRef = useRef(onUpdateDriverLocation);
   const onHeartbeatRef = useRef(onHeartbeatDriver);
   const directionRef = useRef(direction);
+  const formErrors = useFormErrors();
+  const [showDriverData, setShowDriverData] = useState(false);
   const lastSentGpsRef = useRef({ lat: null, lng: null, ts: 0 });
   const feedbackTimerRef = useRef(null);
   const sosTimerRef = useRef(null);
@@ -535,20 +538,13 @@ export default function DriverApp({
     const firstName = form.firstName.trim().replace(/\s+/g, ' ');
     const paternalSurname = form.paternalSurname.trim().replace(/\s+/g, ' ');
     const maternalSurname = form.maternalSurname.trim().replace(/\s+/g, ' ');
-    if (!firstName || !paternalSurname || !maternalSurname) {
-      setFormError('Ingrese nombre(s), apellido paterno y apellido materno del operador.');
-      return;
-    }
-    if (form.phone.replace(/\D/g, '').length < 7) {
-      setFormError('Ingrese un teléfono de contacto válido (al menos 7 dígitos).');
-      return;
-    }
-    if (!form.licenseNumber.trim() || !form.unitCode.trim() || !form.plate.trim()) {
-      setFormError('Complete licencia estatal, número económico y placas de la unidad.');
+    if (!formErrors.check(e.currentTarget)) return;
+    if (!phoneLocked && form.phone.replace(/\D/g, '').length < 7) {
+      formErrors.fail('drv-phone', 'El teléfono debe tener al menos 7 dígitos.');
       return;
     }
     if (!form.routeId) {
-      setFormError('Seleccione la ruta oficial asignada al operador.');
+      formErrors.fail('drv-route', 'Seleccione la ruta oficial asignada.');
       return;
     }
     const payload = {
@@ -580,12 +576,9 @@ export default function DriverApp({
   const handleRecoverSubmit = async (e) => {
     e.preventDefault();
     setRecoverError('');
-    if (!recoverIdentifier.trim()) {
-      setRecoverError('Ingrese su número de licencia o número económico.');
-      return;
-    }
+    if (!formErrors.check(e.currentTarget)) return;
     if (recoverPhoneLast4.trim().length !== 4) {
-      setRecoverError('Ingrese los últimos 4 dígitos de su teléfono registrado.');
+      formErrors.fail('drv-recover-phone', 'Escriba los 4 dígitos.');
       return;
     }
     if (!onRecoverDriver) {
@@ -1002,7 +995,7 @@ export default function DriverApp({
 
           {/* RECOVER EXISTING PROFILE FORM */}
           {!isEditingProfile && onboardingTab === 'recover' ? (
-            <form className="driver-form" onSubmit={handleRecoverSubmit}>
+            <form className="driver-form" onSubmit={handleRecoverSubmit} {...formErrors.formProps}>
               <div
                 style={{
                   background: 'var(--terra-50)',
@@ -1021,6 +1014,7 @@ export default function DriverApp({
                 <label htmlFor="drv-recover-id">Licencia estatal o número económico</label>
                 <input
                   id="drv-recover-id"
+                  {...formErrors.inputProps('drv-recover-id')}
                   type="text"
                   required
                   autoFocus
@@ -1028,12 +1022,14 @@ export default function DriverApp({
                   value={recoverIdentifier}
                   onChange={(e) => setRecoverIdentifier(e.target.value.toUpperCase())}
                 />
+{formErrors.errorFor('drv-recover-id')}
               </div>
 
               <div className="form-field">
                 <label htmlFor="drv-recover-phone">Últimos 4 dígitos de su teléfono (verificación)</label>
                 <input
                   id="drv-recover-phone"
+                  {...formErrors.inputProps('drv-recover-phone')}
                   type="tel"
                   required
                   maxLength={4}
@@ -1041,6 +1037,7 @@ export default function DriverApp({
                   value={recoverPhoneLast4}
                   onChange={(e) => setRecoverPhoneLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 />
+{formErrors.errorFor('drv-recover-phone')}
               </div>
 
               {recoverError && (
@@ -1095,11 +1092,12 @@ export default function DriverApp({
             />
           ) : (
             /* NEW REGISTRATION (SIN VERIFICACIÓN) OR EDIT PROFILE FORM */
-            <form className="driver-form" onSubmit={handleRegisterOrEditSubmit}>
+            <form className="driver-form" onSubmit={handleRegisterOrEditSubmit} {...formErrors.formProps}>
               <div className="form-field">
                 <label htmlFor="drv-first-name">Nombre(s)</label>
                 <input
                   id="drv-first-name"
+                  {...formErrors.inputProps('drv-first-name')}
                   type="text"
                   required
                   autoComplete="given-name"
@@ -1107,6 +1105,7 @@ export default function DriverApp({
                   value={form.firstName}
                   onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                 />
+{formErrors.errorFor('drv-first-name')}
               </div>
 
               <div className="form-row-2">
@@ -1114,6 +1113,7 @@ export default function DriverApp({
                   <label htmlFor="drv-paternal">Apellido paterno</label>
                   <input
                     id="drv-paternal"
+                    {...formErrors.inputProps('drv-paternal')}
                     type="text"
                     required
                     autoComplete="family-name"
@@ -1121,11 +1121,13 @@ export default function DriverApp({
                     value={form.paternalSurname}
                     onChange={(e) => setForm({ ...form, paternalSurname: e.target.value })}
                   />
+{formErrors.errorFor('drv-paternal')}
                 </div>
                 <div className="form-field">
                   <label htmlFor="drv-maternal">Apellido materno</label>
                   <input
                     id="drv-maternal"
+                    {...formErrors.inputProps('drv-maternal')}
                     type="text"
                     required
                     autoComplete="additional-name"
@@ -1133,6 +1135,7 @@ export default function DriverApp({
                     value={form.maternalSurname}
                     onChange={(e) => setForm({ ...form, maternalSurname: e.target.value })}
                   />
+{formErrors.errorFor('drv-maternal')}
                 </div>
               </div>
 
@@ -1141,6 +1144,7 @@ export default function DriverApp({
                   <label htmlFor="drv-phone">Teléfono de contacto</label>
                   <input
                     id="drv-phone"
+                    {...formErrors.inputProps('drv-phone')}
                     type="tel"
                     required
                     disabled={phoneLocked}
@@ -1148,11 +1152,13 @@ export default function DriverApp({
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   />
+{formErrors.errorFor('drv-phone')}
                 </div>
                 <div className="form-field">
                   <label htmlFor="drv-license">Licencia estatal</label>
                   <input
                     id="drv-license"
+                    {...formErrors.inputProps('drv-license')}
                     type="text"
                     required
                     disabled={licenseLocked}
@@ -1162,6 +1168,7 @@ export default function DriverApp({
                       setForm({ ...form, licenseNumber: e.target.value.toUpperCase() })
                     }
                   />
+{formErrors.errorFor('drv-license')}
                 </div>
               </div>
 
@@ -1170,6 +1177,7 @@ export default function DriverApp({
                   <label htmlFor="drv-unit">Número económico</label>
                   <input
                     id="drv-unit"
+                    {...formErrors.inputProps('drv-unit')}
                     type="text"
                     required
                     placeholder="Ej. CLN-701"
@@ -1178,11 +1186,13 @@ export default function DriverApp({
                       setForm({ ...form, unitCode: e.target.value.toUpperCase() })
                     }
                   />
+{formErrors.errorFor('drv-unit')}
                 </div>
                 <div className="form-field">
                   <label htmlFor="drv-plate">Placas de circulación</label>
                   <input
                     id="drv-plate"
+                    {...formErrors.inputProps('drv-plate')}
                     type="text"
                     required
                     placeholder="Ej. A-4821-B"
@@ -1191,6 +1201,7 @@ export default function DriverApp({
                       setForm({ ...form, plate: e.target.value.toUpperCase() })
                     }
                   />
+{formErrors.errorFor('drv-plate')}
                 </div>
               </div>
 
@@ -1199,9 +1210,14 @@ export default function DriverApp({
                 <RouteSearchSelect
                   id="drv-route"
                   value={form.routeId}
-                  onChange={(rid) => setForm({ ...form, routeId: rid })}
+                  onChange={(rid) => {
+                    formErrors.clear('drv-route');
+                    setForm({ ...form, routeId: rid });
+                  }}
                   ariaLabel="Buscar y asignar ruta oficial al operador"
+                  {...formErrors.inputProps('drv-route')}
                 />
+                {formErrors.errorFor('drv-route')}
               </div>
 
               <div className="form-field">
@@ -1215,25 +1231,7 @@ export default function DriverApp({
                 />
               </div>
 
-              <div className="form-switch-card">
-                <div className="form-switch-text">
-                  <strong>
-                    <Accessibility size={15} style={{ verticalAlign: 'text-bottom', marginRight: 5 }} />
-                    Rampa de accesibilidad
-                  </strong>
-                  <small>La unidad cuenta con rampa para personas con discapacidad</small>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={form.accessible}
-                  aria-label="Indicar si la unidad cuenta con rampa para personas con discapacidad"
-                  className={`toggle-switch ${form.accessible ? 'on' : ''}`}
-                  onClick={() => setForm({ ...form, accessible: !form.accessible })}
-                >
-                  <span className="toggle-thumb" />
-                </button>
-              </div>
+              <RampSwitch id="drv-ramp" value={Boolean(form.accessible)} onChange={(accessible) => setForm({ ...form, accessible })} />
 
               <AcSwitch value={Boolean(form.hasAc)} onChange={(hasAc) => setForm({ ...form, hasAc })} id="drv-ac" />
 
@@ -1284,22 +1282,14 @@ export default function DriverApp({
          ================================================================ */}
       {!showFormScreen && myDriver && !isOnShift && (
         <div className="driver-standby-screen">
+          <div className="driver-standby-scroll">
           <div className="driver-standby-hero">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative' }}>
-              <span
-                style={{
-                  background: 'rgba(255,255,255,0.16)',
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <ShieldCheck size={12} />{' '}
-                {awaitingApproval
+              <span className="driver-status-chip">
+                {demo ? <FlaskConical size={12} /> : <ShieldCheck size={12} />}
+                {demo
+                  ? 'Demostración'
+                  : awaitingApproval
                   ? myDriver.approval === 'rejected'
                     ? 'Registro rechazado'
                     : 'Por aprobar'
@@ -1307,9 +1297,6 @@ export default function DriverApp({
               </span>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} ref={menuRef}>
-                <span style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', fontWeight: 700, opacity: 0.85 }}>
-                  Fuera de turno
-                </span>
                 {settingsButton('driver-menu-trigger')}
                 <button
                   type="button"
@@ -1354,24 +1341,34 @@ export default function DriverApp({
               </div>
             </div>
 
-            <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', opacity: 0.82 }}>Operador registrado</div>
-              <div style={{ fontSize: 'calc(1.22rem * var(--text-scale, 1))', fontWeight: 800, letterSpacing: '-0.02em', marginTop: 2 }}>
-                {myDriver.fullName}
+            <div className="driver-standby-id">
+              <div style={{ minWidth: 0 }}>
+                <div className="driver-standby-name">{myDriver.fullName}</div>
+                <div className="driver-standby-unit">Unidad {myDriver.unitCode} · Fuera de turno</div>
               </div>
+              <button
+                type="button"
+                className="driver-data-toggle"
+                onClick={() => setShowDriverData((v) => !v)}
+                aria-expanded={showDriverData}
+                aria-controls="driver-saved-data"
+              >
+                {showDriverData ? 'Ocultar' : 'Ver datos'}
+              </button>
             </div>
 
-            <div className="driver-saved-chips">
-              <span>Unidad {myDriver.unitCode}</span>
-              <span>Placas {myDriver.plate}</span>
-              <span>Lic. {myDriver.licenseNumber}</span>
-              {myDriver.accessible && <span>♿ Con rampa</span>}
-              {myDriver.hasAc && (
-                <span className="chip-ac">
-                  <Snowflake size={11} aria-hidden="true" /> Con aire
-                </span>
-              )}
-            </div>
+            {showDriverData && (
+              <div className="driver-saved-chips" id="driver-saved-data">
+                <span>Placas {myDriver.plate}</span>
+                <span>Lic. {myDriver.licenseNumber}</span>
+                {myDriver.accessible && <span>♿ Con rampa</span>}
+                {myDriver.hasAc && (
+                  <span className="chip-ac">
+                    <Snowflake size={11} aria-hidden="true" /> Con aire
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="driver-standby-body">
@@ -1464,35 +1461,37 @@ export default function DriverApp({
               onChange={handleToggleAc}
             />
 
-            {/* Big DiDi-Style Go Online Button */}
-            <div className="start-route-cta-wrap">
-              <button
-                type="button"
-                className="start-route-big-btn"
-                onClick={handleStartClick}
-                disabled={togglingShift || awaitingApproval}
-              >
-                <Play size={28} fill="currentColor" />
-                <span>{togglingShift ? 'Conectando...' : 'Iniciar Ruta'}</span>
-              </button>
-              {awaitingApproval && (
-                <div className="approval-notice" role="status">
-                  {myDriver.approval === 'rejected'
-                    ? 'El Centro de Movilidad rechazó este registro. Comuníquese con ellos.'
-                    : 'Registro pendiente de aprobación. Podrá iniciar ruta cuando el Centro de Movilidad lo apruebe.'}
-                </div>
-              )}
-              {shiftError && (
-                <div className="form-error-msg" role="alert" style={{ width: '100%', textAlign: 'center' }}>
-                  {shiftError}
-                </div>
-              )}
-              <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center' }}>
-                {demo
-                  ? 'Modo DEMO: la ubicación es simulada y no se transmite.'
-                  : 'Su ubicación GPS se transmitirá únicamente mientras la ruta permanezca activa.'}
-              </div>
+            <div style={{ fontSize: 'calc(0.75rem * var(--text-scale, 1))', color: 'var(--ink-muted)', textAlign: 'center' }}>
+              {demo
+                ? 'Modo DEMO: la ubicación es simulada y no se transmite.'
+                : 'Su ubicación GPS se transmitirá únicamente mientras la ruta permanezca activa.'}
             </div>
+          </div>
+          </div>
+
+          {/* «Iniciar Ruta» fijo abajo, con el motivo del bloqueo encima */}
+          <div className="start-route-dock">
+            {awaitingApproval && (
+              <div className="approval-notice" role="status">
+                {myDriver.approval === 'rejected'
+                  ? 'El Centro de Movilidad rechazó este registro. Comuníquese con ellos.'
+                  : 'Registro pendiente de aprobación. Podrá iniciar ruta cuando el Centro de Movilidad lo apruebe.'}
+              </div>
+            )}
+            {shiftError && (
+              <div className="form-error-msg" role="alert" style={{ textAlign: 'center' }}>
+                {shiftError}
+              </div>
+            )}
+            <button
+              type="button"
+              className="start-route-big-btn"
+              onClick={handleStartClick}
+              disabled={togglingShift || awaitingApproval}
+            >
+              <Play size={22} fill="currentColor" aria-hidden="true" />
+              <span>{togglingShift ? 'Conectando...' : 'Iniciar Ruta'}</span>
+            </button>
           </div>
         </div>
       )}
@@ -1527,7 +1526,8 @@ export default function DriverApp({
           {/* Top Live Header: Driver's Own Route + Safe 2-Tap Power Off Button */}
           <div className="driver-map-top-row">
             <div className="driver-live-route-pill">
-              {currentBus.unitCode} · {currentBus.routeName} ({currentBus.routeCode})
+              <strong>{currentBus.unitCode} · {currentBus.routeCode}</strong>
+              <span title={currentBus.routeName}>{currentBus.routeName}</span>
             </div>
 
             {settingsButton('driver-icon-pill')}
@@ -1664,9 +1664,9 @@ export default function DriverApp({
                 </small>
                 <strong>{formatShiftTimer(elapsedSec)}</strong>
               </div>
-              <div className="driver-tele-item">
+              <div className="driver-tele-item" title="Velocidad">
                 <small>
-                  <Gauge size={10} /> Velocidad
+                  <Gauge size={10} /> Vel.
                 </small>
                 <strong>
                   {typeof currentBus.speedKmh === 'number'
@@ -1765,20 +1765,12 @@ export default function DriverApp({
 
             {/* One-Tap Cockpit Reports (Cooldown-Protected) + Priority SOS */}
             <div className="cockpit-reports">
+              {/* El aviso ocupa el lugar del título: nada se mueve al aparecer */}
               <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: 'calc(0.75rem * var(--text-scale, 1))',
-                  fontWeight: 700,
-                  color: 'var(--ink-muted)',
-                }}
+                className={`cockpit-title${lastFeedback ? (/^(Sin|Se perdió|Error|No |Fuera)/.test(lastFeedback) ? ' warn' : ' ok') : ''}`}
+                role="status"
               >
-                <span>REPORTE RÁPIDO (1 TOQUE)</span>
-                {lastFeedback && (
-                  <span style={{ color: lastFeedback.startsWith('Sin ') ? 'var(--warn)' : 'var(--ok)', fontWeight: 800 }}>{lastFeedback}</span>
-                )}
+                {lastFeedback || 'Reporte rápido (1 toque)'}
               </div>
               {!demo && pendingSends > 0 && (
                 <div className="pending-sends" role="status">

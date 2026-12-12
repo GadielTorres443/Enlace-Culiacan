@@ -35,7 +35,7 @@ function hint(distanceKm, permission, active, online, noUnits) {
     if (active) return 'Sin ubicación por ahora; el aviso sigue activo.';
     if (permission === 'requesting') return 'Buscando tu ubicación…';
     if (permission === 'outside') return 'Tu ubicación está fuera de Culiacán.';
-    return 'Activa tu ubicación para recibir el aviso.';
+    return ''; // la tarjeta de ubicación, justo debajo, ya lo explica
   }
   if (distanceKm <= NOTIFY_RADIUS_KM) return '';
   return active

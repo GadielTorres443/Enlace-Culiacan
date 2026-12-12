@@ -932,7 +932,14 @@ export default function App() {
     };
   }, [applyBackendState]);
   const offlineBanner = offline && !(soloApp === 'driver' && driverDemo) && (
-    <div className="offline-banner" role="alert">
+    <div
+      className={`offline-banner${
+        (world === 'gov' ? adminPrefs : soloApp === 'driver' ? driverPrefs : soloApp === 'passenger' ? passengerPrefs : null)?.highContrast
+          ? ' high-contrast'
+          : ''
+      }`}
+      role="alert"
+    >
       <WifiOff size={15} aria-hidden="true" />
       Sin conexión · los datos pueden estar desactualizados. Reintentando…
     </div>
@@ -1411,7 +1418,7 @@ export default function App() {
         syncRouteOverrides(next);
       }
       if (alert) prependUniqueAlert(alert);
-    }, 'Inicie sesión institucional para guardar el trazo remapeado en la base de datos.');
+    }, 'Inicie sesión institucional para guardar el trazo remapeado.');
   };
 
   const handleResetRouteGeometry = async (routeId) => {
@@ -1650,7 +1657,7 @@ export default function App() {
                   type="email"
                   required
                   autoFocus
-                  placeholder="movilidad@culiacan.gob.mx"
+                  placeholder="Ej. nombre@culiacan.gob.mx"
                   value={loginUser}
                   onChange={(e) => setLoginUser(e.target.value)}
                 />
@@ -1662,7 +1669,6 @@ export default function App() {
                   id="gov-login-pass"
                   type="password"
                   required
-                  placeholder="••••••••••••"
                   value={loginPass}
                   onChange={(e) => setLoginPass(e.target.value)}
                 />
@@ -1693,7 +1699,7 @@ export default function App() {
                 disabled={loginBusy}
                 style={{ padding: '11px 14px' }}
               >
-                {loginBusy ? 'Verificando...' : 'Iniciar sesión oficial'}
+                {loginBusy ? 'Verificando...' : 'Iniciar sesión'}
               </button>
             </form>
           </div>

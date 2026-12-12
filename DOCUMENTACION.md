@@ -215,7 +215,7 @@ flowchart LR
   - Buscador A–Z de las 47 rutas y conmutador de sentido `Ida` / `Vuelta`.
   - Herramientas **Mover**, **Agregar** y **Quitar** puntos de control.
   - **Ajuste a calles y avenidas** reales (`POST /api/routes/snap`) con interruptor.
-  - **Deshacer / Rehacer**, **Restaurar** el trazo GTFS original y **Guardar ruta en BD** (`PUT /api/routes/:id/geometry`).
+  - **Deshacer / Rehacer**, **Restaurar** el trazo GTFS original y **Guardar ruta** (`PUT /api/routes/:id/geometry`).
   - Al guardar, el cambio llega por SSE a Pasajero y Chofer y se usa en la detección de desvíos.
 - **Cajón lateral con 3 pestañas:**
   1. **Paradas:** asignar parada por zona (clic en un crucero → detecta rutas a 350 m o 600 m, selecciona rutas y publica la parada oficial); mapa de calor; aprobar o rechazar propuestas ciudadanas; editar o eliminar paradas.

@@ -9,12 +9,12 @@ import {
   RefreshCw,
   Smartphone,
   UserPlus,
-  Accessibility,
   X,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import CodeInput from './CodeInput';
-import AcSwitch from './AcSwitch';
+import { AcSwitch, RampSwitch } from './SwitchCard';
+import useFormErrors from '../hooks/useFormErrors';
 import RouteSearchSelect from './RouteSearchSelect';
 import AppSelect from './AppSelect';
 import { getLastAc, rememberAc } from '../utils/acPref';
@@ -26,6 +26,16 @@ const STEPS = [
   { id: 'docs', label: 'Documentos' },
   { id: 'unidad', label: 'Unidad' },
 ];
+
+const FIELD_BY_CODE = {
+  EMAIL_INVALID: 'reg-email',
+  EMAIL_TAKEN: 'reg-email',
+  PHONE_INVALID: 'reg-phone',
+  LICENSE_FORMAT: 'reg-lic',
+  LICENSE_TAKEN: 'reg-lic',
+  INE_FORMAT: 'reg-ine',
+  INE_TAKEN: 'reg-ine',
+};
 
 function useCountdown(seconds) {
   const [left, setLeft] = useState(seconds || 0);
@@ -123,13 +133,10 @@ function CodeStep({ channel, reg, onReg, onVerified, config }) {
         label={`Código de verificación enviado por ${isMail ? 'correo' : 'SMS'}`}
       />
       <div className="reg-live" aria-live="polite">
-        {error ? (
-          <div className="form-error-msg reg-error" role="alert">{error}</div>
-        ) : dead ? (
-          <div className="reg-hint">El código venció. Pide uno nuevo.</div>
-        ) : (
-          <div className="reg-hint tabular">Vence en {fmt(expires)}</div>
-        )}
+        <div className="reg-hint tabular">
+          {dead ? 'El código venció. Pide uno nuevo.' : `Vence en ${fmt(expires)}`}
+        </div>
+        {error && <div className="form-error-msg reg-error" role="alert">{error}</div>}
       </div>
       <button type="button" className="btn-terra reg-primary" disabled={busy || code.length < 6 || dead} onClick={() => submit(code)}>
         {busy ? 'Verificando…' : 'Verificar código'}
@@ -161,6 +168,17 @@ export default function DriverRegistration({ config, concessionaires, onRegister
     hasAc: getLastAc(),
   }));
   const topRef = useRef(null);
+  const form = useFormErrors();
+
+  // Los errores del servidor que son de un dato concreto se marcan en su campo
+  const showError = (err, fallback) => {
+    const field = FIELD_BY_CODE[err.code];
+    if (field) form.fail(field, err.message);
+    else setError(err.message || fallback);
+  };
+  useEffect(() => {
+    if (error) topRef.current?.querySelector('.reg-error')?.scrollIntoView({ block: 'center' });
+  }, [error]);
 
   const go = (next, direction = 'fwd') => {
     setDir(direction);
@@ -172,14 +190,19 @@ export default function DriverRegistration({ config, concessionaires, onRegister
 
   const submitContact = async (e) => {
     e.preventDefault();
-    setBusy(true);
     setError('');
+    if (!form.check(e.currentTarget)) return;
+    if (contact.phone.replace(/\D/g, '').length < 10) {
+      form.fail('reg-phone', 'El celular debe tener 10 dígitos.');
+      return;
+    }
+    setBusy(true);
     try {
       const next = await api.registroIniciar(contact.email.trim(), contact.phone.trim());
       setReg(next);
       go('correo');
     } catch (err) {
-      setError(err.message);
+      showError(err);
     } finally {
       setBusy(false);
     }
@@ -187,8 +210,9 @@ export default function DriverRegistration({ config, concessionaires, onRegister
 
   const submitDocs = async (e) => {
     e.preventDefault();
-    setBusy(true);
     setError('');
+    if (!form.check(e.currentTarget)) return;
+    setBusy(true);
     try {
       const result = await api.registroDocumentos(reg, {
         ...docs,
@@ -199,7 +223,7 @@ export default function DriverRegistration({ config, concessionaires, onRegister
       setDocResult(result);
       setTimeout(() => go('unidad'), 1100);
     } catch (err) {
-      setError(err.message);
+      showError(err);
     } finally {
       setBusy(false);
     }
@@ -208,8 +232,11 @@ export default function DriverRegistration({ config, concessionaires, onRegister
   const submitUnit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!unit.unitCode.trim() || !unit.plate.trim()) return setError('Complete número económico y placas de la unidad.');
-    if (!unit.routeId) return setError('Seleccione la ruta oficial asignada al operador.');
+    if (!form.check(e.currentTarget)) return;
+    if (!unit.routeId) {
+      form.fail('reg-route', 'Seleccione la ruta oficial asignada.');
+      return;
+    }
     setBusy(true);
     try {
       rememberAc(unit.hasAc);
@@ -227,7 +254,7 @@ export default function DriverRegistration({ config, concessionaires, onRegister
         reg.registroToken
       );
     } catch (err) {
-      setError(err.message || 'No fue posible completar el registro.');
+      showError(err, 'No fue posible completar el registro.');
     } finally {
       setBusy(false);
     }
@@ -253,16 +280,18 @@ export default function DriverRegistration({ config, concessionaires, onRegister
       <div className="reg-scroll" ref={topRef}>
         <div className={`reg-step ${dir}`} key={step}>
           {step === 'contacto' && (
-            <form className="reg-body" onSubmit={submitContact}>
+            <form className="reg-body" onSubmit={submitContact} {...form.formProps}>
               <h3 className="reg-title">Tus datos de contacto</h3>
               <p className="reg-text">Te enviaremos un código a tu correo y otro a tu celular para comprobar que son tuyos.</p>
               <div className="form-field">
                 <label htmlFor="reg-email">Correo electrónico</label>
-                <input id="reg-email" type="email" required autoFocus autoComplete="email" inputMode="email" placeholder="nombre@correo.com" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+                <input id="reg-email" {...form.inputProps('reg-email')} type="email" required autoFocus autoComplete="email" inputMode="email" placeholder="nombre@correo.com" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+{form.errorFor('reg-email')}
               </div>
               <div className="form-field">
                 <label htmlFor="reg-phone">Celular (10 dígitos)</label>
-                <input id="reg-phone" type="tel" required autoComplete="tel-national" inputMode="tel" placeholder="667 123 4567" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <input id="reg-phone" {...form.inputProps('reg-phone')} type="tel" required autoComplete="tel-national" inputMode="tel" placeholder="667 123 4567" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+{form.errorFor('reg-phone')}
               </div>
               {config && !config.email?.available && <div className="form-error-msg" role="alert">El envío de códigos no está configurado en este servidor.</div>}
               {error && <div className="form-error-msg reg-error" role="alert">{error}</div>}
@@ -306,7 +335,7 @@ export default function DriverRegistration({ config, concessionaires, onRegister
           )}
 
           {step === 'docs' && reg && (
-            <form className="reg-body" onSubmit={submitDocs}>
+            <form className="reg-body" onSubmit={submitDocs} {...form.formProps}>
               <h3 className="reg-title">Licencia e INE</h3>
               <p className="reg-text">Comprobamos que el operador existe en el padrón. No guardamos tu clave de elector completa.</p>
               {simulated && (
@@ -317,25 +346,30 @@ export default function DriverRegistration({ config, concessionaires, onRegister
               )}
               <div className="form-field">
                 <label htmlFor="reg-first">Nombre(s)</label>
-                <input id="reg-first" type="text" required autoComplete="given-name" placeholder="Ej. Carlos Antonio" value={docs.firstName} onChange={(e) => setDocs({ ...docs, firstName: e.target.value })} />
+                <input id="reg-first" {...form.inputProps('reg-first')} type="text" required autoComplete="given-name" placeholder="Ej. Carlos Antonio" value={docs.firstName} onChange={(e) => setDocs({ ...docs, firstName: e.target.value })} />
+{form.errorFor('reg-first')}
               </div>
               <div className="form-row-2">
                 <div className="form-field">
                   <label htmlFor="reg-pat">Apellido paterno</label>
-                  <input id="reg-pat" type="text" required autoComplete="family-name" placeholder="Ej. Mendoza" value={docs.paternalSurname} onChange={(e) => setDocs({ ...docs, paternalSurname: e.target.value })} />
+                  <input id="reg-pat" {...form.inputProps('reg-pat')} type="text" required autoComplete="family-name" placeholder="Ej. Mendoza" value={docs.paternalSurname} onChange={(e) => setDocs({ ...docs, paternalSurname: e.target.value })} />
+{form.errorFor('reg-pat')}
                 </div>
                 <div className="form-field">
                   <label htmlFor="reg-mat">Apellido materno</label>
-                  <input id="reg-mat" type="text" required autoComplete="additional-name" placeholder="Ej. Félix" value={docs.maternalSurname} onChange={(e) => setDocs({ ...docs, maternalSurname: e.target.value })} />
+                  <input id="reg-mat" {...form.inputProps('reg-mat')} type="text" required autoComplete="additional-name" placeholder="Ej. Félix" value={docs.maternalSurname} onChange={(e) => setDocs({ ...docs, maternalSurname: e.target.value })} />
+{form.errorFor('reg-mat')}
                 </div>
               </div>
               <div className="form-field">
                 <label htmlFor="reg-lic">Número de licencia</label>
-                <input id="reg-lic" type="text" required autoCapitalize="characters" placeholder="Ej. SIN-502911" value={docs.licenseNumber} onChange={(e) => setDocs({ ...docs, licenseNumber: e.target.value.toUpperCase() })} />
+                <input id="reg-lic" {...form.inputProps('reg-lic')} type="text" required autoCapitalize="characters" placeholder="Ej. SIN-502911" value={docs.licenseNumber} onChange={(e) => setDocs({ ...docs, licenseNumber: e.target.value.toUpperCase() })} />
+{form.errorFor('reg-lic')}
               </div>
               <div className="form-field">
                 <label htmlFor="reg-ine">Clave de elector (INE, 18 caracteres)</label>
-                <input id="reg-ine" type="text" required maxLength={18} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCDEF90010125H100" value={docs.claveElector} onChange={(e) => setDocs({ ...docs, claveElector: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+                <input id="reg-ine" {...form.inputProps('reg-ine')} type="text" required maxLength={18} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCDEF90010125H100" value={docs.claveElector} onChange={(e) => setDocs({ ...docs, claveElector: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+{form.errorFor('reg-ine')}
               </div>
               {docResult && (
                 <div className="reg-doc-result" role="status">
@@ -354,39 +388,31 @@ export default function DriverRegistration({ config, concessionaires, onRegister
           )}
 
           {step === 'unidad' && reg && (
-            <form className="reg-body" onSubmit={submitUnit}>
+            <form className="reg-body" onSubmit={submitUnit} {...form.formProps}>
               <h3 className="reg-title">Tu unidad</h3>
               <p className="reg-text">Último paso. El Centro de Movilidad aprobará tu registro antes de que inicies ruta.</p>
               <div className="form-row-2">
                 <div className="form-field">
                   <label htmlFor="reg-unit">Número económico</label>
-                  <input id="reg-unit" type="text" required autoCapitalize="characters" placeholder="Ej. CLN-701" value={unit.unitCode} onChange={(e) => setUnit({ ...unit, unitCode: e.target.value.toUpperCase() })} />
+                  <input id="reg-unit" {...form.inputProps('reg-unit')} type="text" required autoCapitalize="characters" placeholder="Ej. CLN-701" value={unit.unitCode} onChange={(e) => setUnit({ ...unit, unitCode: e.target.value.toUpperCase() })} />
+{form.errorFor('reg-unit')}
                 </div>
                 <div className="form-field">
                   <label htmlFor="reg-plate">Placas</label>
-                  <input id="reg-plate" type="text" required autoCapitalize="characters" placeholder="Ej. A-4821-B" value={unit.plate} onChange={(e) => setUnit({ ...unit, plate: e.target.value.toUpperCase() })} />
+                  <input id="reg-plate" {...form.inputProps('reg-plate')} type="text" required autoCapitalize="characters" placeholder="Ej. A-4821-B" value={unit.plate} onChange={(e) => setUnit({ ...unit, plate: e.target.value.toUpperCase() })} />
+{form.errorFor('reg-plate')}
                 </div>
               </div>
               <div className="form-field">
                 <label htmlFor="reg-route">Ruta oficial asignada (A–Z)</label>
-                <RouteSearchSelect id="reg-route" value={unit.routeId} onChange={(routeId) => setUnit({ ...unit, routeId })} ariaLabel="Buscar y asignar ruta oficial al operador" />
+                <RouteSearchSelect id="reg-route" value={unit.routeId} onChange={(routeId) => { form.clear('reg-route'); setUnit({ ...unit, routeId }); }} ariaLabel="Buscar y asignar ruta oficial al operador" {...form.inputProps('reg-route')} />
+                {form.errorFor('reg-route')}
               </div>
               <div className="form-field">
                 <label id="reg-conc-label" htmlFor="reg-conc">Concesionario o alianza</label>
                 <AppSelect id="reg-conc" labelId="reg-conc-label" value={unit.concessionaire} options={concessionaires} onChange={(concessionaire) => setUnit({ ...unit, concessionaire })} />
               </div>
-              <div className="form-switch-card">
-                <div className="form-switch-text">
-                  <strong>
-                    <Accessibility size={15} style={{ verticalAlign: 'text-bottom', marginRight: 5 }} />
-                    Rampa de accesibilidad
-                  </strong>
-                  <small>La unidad cuenta con rampa para personas con discapacidad</small>
-                </div>
-                <button type="button" role="switch" aria-checked={unit.accessible} aria-label="Indicar si la unidad cuenta con rampa para personas con discapacidad" className={`toggle-switch ${unit.accessible ? 'on' : ''}`} onClick={() => setUnit({ ...unit, accessible: !unit.accessible })}>
-                  <span className="toggle-thumb" />
-                </button>
-              </div>
+              <RampSwitch id="reg-ramp" value={unit.accessible} onChange={(accessible) => setUnit({ ...unit, accessible })} />
               <AcSwitch value={unit.hasAc} onChange={(hasAc) => setUnit({ ...unit, hasAc })} id="reg-ac" />
               {error && <div className="form-error-msg reg-error" role="alert">{error}</div>}
               <div className="reg-actions">
