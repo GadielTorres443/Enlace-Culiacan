@@ -3,11 +3,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DB_FILE as source, BACKUP_DIR as targetDir } from './env.mjs';
 
-const backendDir = path.dirname(fileURLToPath(import.meta.url));
-const source = process.env.DB_PATH || 'C:\\EnlaceData\\enlace_culiacan.db';
-const targetDir = process.env.BACKUP_DIR || path.resolve(backendDir, '..', '_respaldos_bd');
 const KEEP = 14;
 const NAME = /^enlace_culiacan_\d{4}-\d{2}-\d{2}\.db$/;
 

@@ -1,0 +1,14 @@
+{
+  "name": "enlace-culiacan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "setup": "npm --prefix demo ci && npm --prefix demo run build",
+    "build": "npm --prefix demo run build",
+    "start": "node --no-warnings backend/server.mjs",
+    "backup": "node --no-warnings backend/respaldar.mjs",
+    "test": "npm --prefix backend test"
+  }
+}

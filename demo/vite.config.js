@@ -34,7 +34,7 @@ export default defineConfig({
     open: false,
     proxy: {
       '/api': {
-        target: 'http://localhost:4000',
+        target: process.env.VITE_API_PROXY || 'http://localhost:4000',
         changeOrigin: true,
       },
     },

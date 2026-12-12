@@ -21,6 +21,7 @@ import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'demo', 'dist');
+import './env.mjs';
 const PORT = Number(process.env.PORT) || 4000;
 
 const MIME_TYPES = {

@@ -1,12 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DB_FILE } from './env.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// DB_PATH permite guardar la base fuera de la carpeta sincronizada (p. ej. OneDrive)
-export const DB_PATH = process.env.DB_PATH
-  ? path.resolve(process.env.DB_PATH)
-  : path.join(__dirname, 'enlace_culiacan.db');
+// DB_PATH permite guardar la base en otra carpeta o disco (ver .env.example)
+export const DB_PATH = DB_FILE;
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
 

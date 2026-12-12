@@ -35,9 +35,8 @@ Por defecto la plataforma opera en **Modo Operación Real** (sin unidades simula
 ## 1. Guía rápida
 
 ```powershell
-npm --prefix demo install          # una sola vez
-npm --prefix demo run build        # compila el frontend en demo/dist
-node backend/server.mjs            # sirve frontend + API en http://localhost:4000/
+npm run setup                      # una sola vez: dependencias + compilar frontend
+npm start                          # sirve frontend + API en http://localhost:4000/
 ```
 
 - **Apps en Vivo:** celular del Pasajero y celular del Chofer lado a lado.
@@ -399,6 +398,7 @@ La URL `*.trycloudflare.com` aparece en la salida; cambia en cada ejecución y d
 | `GOV_USER` | `movilidad@culiacan.gob.mx` | Correo de acceso al Panel de Administración. |
 | `GOV_PASS` | `EnlaceCLN2026` | Contraseña de acceso (**credencial de evaluación**; cámbiala antes de cualquier uso real). |
 | `CORS_ORIGIN` | Automático según host/localhost | Restringe el origen CORS permitido en producción. |
+| `DB_PATH`, `BACKUP_DIR`, `TRUST_PROXY`, `VITE_API_BASE` | Ver `.env.example` | Instalación, respaldos y migración: ver [INSTALACION.md](INSTALACION.md). |
 
 Ejemplo: `$env:GOV_PASS = 'UnaClaveSegura'; node backend/server.mjs`
 

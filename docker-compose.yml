@@ -1,0 +1,12 @@
+services:
+  enlace:
+    build: .
+    ports: ["4000:4000"]
+    env_file: [.env]
+    environment:
+      DB_PATH: /data/enlace_culiacan.db
+      BACKUP_DIR: /data/respaldos
+    volumes: ["enlace-data:/data"]
+    restart: unless-stopped
+volumes:
+  enlace-data:
