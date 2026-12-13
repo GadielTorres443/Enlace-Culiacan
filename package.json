@@ -16,7 +16,9 @@
     "restore": "node --no-warnings backend/restaurar.mjs",
     "migrar:sqlite": "node --no-warnings backend/migrar-sqlite.mjs",
     "calles:preparar": "node --no-warnings scripts/calles-preparar.mjs",
-    "calles:comparar": "node --no-warnings scripts/calles-comparar.mjs"
+    "calles:comparar": "node --no-warnings scripts/calles-comparar.mjs",
+    "calles:calidad": "node --no-warnings scripts/calles-calidad.mjs",
+    "calles:desvios": "node --no-warnings scripts/calles-desvios.mjs"
   },
   "dependencies": {
     "nodemailer": "^10.6.6",

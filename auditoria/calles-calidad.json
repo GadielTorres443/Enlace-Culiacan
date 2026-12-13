@@ -1,0 +1,1116 @@
+{
+  "resumen": {
+    "fecha": "2026-12-13T01:09:02.564Z",
+    "trazos": 94,
+    "pctPuntosA15m": 100,
+    "pctPuntosA30m": 100,
+    "pctAjustadoPromedio": 100,
+    "trazosConErrorDeAjuste": 0,
+    "peores": [
+      {
+        "ruta": "R001",
+        "sentido": "ida",
+        "puntos": 64,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R001",
+        "sentido": "vuelta",
+        "puntos": 59,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R002",
+        "sentido": "ida",
+        "puntos": 52,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R002",
+        "sentido": "vuelta",
+        "puntos": 84,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 5,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R003",
+        "sentido": "ida",
+        "puntos": 137,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 5,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R003",
+        "sentido": "vuelta",
+        "puntos": 124,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 4,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R004",
+        "sentido": "ida",
+        "puntos": 65,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R004",
+        "sentido": "vuelta",
+        "puntos": 69,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      }
+    ],
+    "peoresAjuste": [
+      {
+        "ruta": "R001",
+        "sentido": "ida",
+        "puntos": 64,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R001",
+        "sentido": "vuelta",
+        "puntos": 59,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R002",
+        "sentido": "ida",
+        "puntos": 52,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R002",
+        "sentido": "vuelta",
+        "puntos": 84,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 5,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R003",
+        "sentido": "ida",
+        "puntos": 137,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 5,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R003",
+        "sentido": "vuelta",
+        "puntos": 124,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 4,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R004",
+        "sentido": "ida",
+        "puntos": 65,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      },
+      {
+        "ruta": "R004",
+        "sentido": "vuelta",
+        "puntos": 69,
+        "pctA15m": 100,
+        "pctA30m": 100,
+        "maxM": 1,
+        "ajusteSinCalle": 0,
+        "pctAjustado": 100
+      }
+    ]
+  },
+  "filas": [
+    {
+      "ruta": "R001",
+      "sentido": "ida",
+      "puntos": 64,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R001",
+      "sentido": "vuelta",
+      "puntos": 59,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R002",
+      "sentido": "ida",
+      "puntos": 52,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R002",
+      "sentido": "vuelta",
+      "puntos": 84,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R003",
+      "sentido": "ida",
+      "puntos": 137,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R003",
+      "sentido": "vuelta",
+      "puntos": 124,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R004",
+      "sentido": "ida",
+      "puntos": 65,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R004",
+      "sentido": "vuelta",
+      "puntos": 69,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R005",
+      "sentido": "ida",
+      "puntos": 71,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R005",
+      "sentido": "vuelta",
+      "puntos": 68,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R006",
+      "sentido": "ida",
+      "puntos": 74,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R006",
+      "sentido": "vuelta",
+      "puntos": 73,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 3,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R007",
+      "sentido": "ida",
+      "puntos": 32,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R007",
+      "sentido": "vuelta",
+      "puntos": 35,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R008",
+      "sentido": "ida",
+      "puntos": 119,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R008",
+      "sentido": "vuelta",
+      "puntos": 99,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R009",
+      "sentido": "ida",
+      "puntos": 58,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R009",
+      "sentido": "vuelta",
+      "puntos": 84,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R010",
+      "sentido": "ida",
+      "puntos": 80,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R010",
+      "sentido": "vuelta",
+      "puntos": 87,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 3,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R011",
+      "sentido": "ida",
+      "puntos": 70,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R011",
+      "sentido": "vuelta",
+      "puntos": 39,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R012",
+      "sentido": "ida",
+      "puntos": 62,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R012",
+      "sentido": "vuelta",
+      "puntos": 57,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R013",
+      "sentido": "ida",
+      "puntos": 50,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R013",
+      "sentido": "vuelta",
+      "puntos": 50,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R014",
+      "sentido": "ida",
+      "puntos": 77,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R014",
+      "sentido": "vuelta",
+      "puntos": 118,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R015",
+      "sentido": "ida",
+      "puntos": 64,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 2,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R015",
+      "sentido": "vuelta",
+      "puntos": 74,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R016",
+      "sentido": "ida",
+      "puntos": 134,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R016",
+      "sentido": "vuelta",
+      "puntos": 127,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R017",
+      "sentido": "ida",
+      "puntos": 123,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R017",
+      "sentido": "vuelta",
+      "puntos": 133,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R018",
+      "sentido": "ida",
+      "puntos": 84,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R018",
+      "sentido": "vuelta",
+      "puntos": 102,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R019",
+      "sentido": "ida",
+      "puntos": 51,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R019",
+      "sentido": "vuelta",
+      "puntos": 59,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R020",
+      "sentido": "ida",
+      "puntos": 41,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R020",
+      "sentido": "vuelta",
+      "puntos": 35,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R021",
+      "sentido": "ida",
+      "puntos": 47,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R021",
+      "sentido": "vuelta",
+      "puntos": 72,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R022",
+      "sentido": "ida",
+      "puntos": 75,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 3,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R022",
+      "sentido": "vuelta",
+      "puntos": 132,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R023",
+      "sentido": "ida",
+      "puntos": 65,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R023",
+      "sentido": "vuelta",
+      "puntos": 79,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R024",
+      "sentido": "ida",
+      "puntos": 28,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R024",
+      "sentido": "vuelta",
+      "puntos": 29,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R025",
+      "sentido": "ida",
+      "puntos": 105,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R025",
+      "sentido": "vuelta",
+      "puntos": 66,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R026",
+      "sentido": "ida",
+      "puntos": 59,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R026",
+      "sentido": "vuelta",
+      "puntos": 70,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R027",
+      "sentido": "ida",
+      "puntos": 95,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R027",
+      "sentido": "vuelta",
+      "puntos": 96,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R028",
+      "sentido": "ida",
+      "puntos": 35,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R028",
+      "sentido": "vuelta",
+      "puntos": 30,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R029",
+      "sentido": "ida",
+      "puntos": 66,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R029",
+      "sentido": "vuelta",
+      "puntos": 54,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R030",
+      "sentido": "ida",
+      "puntos": 49,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R030",
+      "sentido": "vuelta",
+      "puntos": 46,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R031",
+      "sentido": "ida",
+      "puntos": 67,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R031",
+      "sentido": "vuelta",
+      "puntos": 51,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R032",
+      "sentido": "ida",
+      "puntos": 57,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R032",
+      "sentido": "vuelta",
+      "puntos": 50,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R033",
+      "sentido": "ida",
+      "puntos": 115,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 3,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R033",
+      "sentido": "vuelta",
+      "puntos": 102,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 3,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R034",
+      "sentido": "ida",
+      "puntos": 68,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R034",
+      "sentido": "vuelta",
+      "puntos": 66,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R035",
+      "sentido": "ida",
+      "puntos": 96,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R035",
+      "sentido": "vuelta",
+      "puntos": 98,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R036",
+      "sentido": "ida",
+      "puntos": 24,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R036",
+      "sentido": "vuelta",
+      "puntos": 23,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R037",
+      "sentido": "ida",
+      "puntos": 76,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R037",
+      "sentido": "vuelta",
+      "puntos": 91,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R038",
+      "sentido": "ida",
+      "puntos": 100,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R038",
+      "sentido": "vuelta",
+      "puntos": 115,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R039",
+      "sentido": "ida",
+      "puntos": 71,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R039",
+      "sentido": "vuelta",
+      "puntos": 39,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R040",
+      "sentido": "ida",
+      "puntos": 105,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R040",
+      "sentido": "vuelta",
+      "puntos": 141,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R041",
+      "sentido": "ida",
+      "puntos": 67,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R041",
+      "sentido": "vuelta",
+      "puntos": 56,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R042",
+      "sentido": "ida",
+      "puntos": 129,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R042",
+      "sentido": "vuelta",
+      "puntos": 127,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R043",
+      "sentido": "ida",
+      "puntos": 124,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 5,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R043",
+      "sentido": "vuelta",
+      "puntos": 92,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R044",
+      "sentido": "ida",
+      "puntos": 50,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R044",
+      "sentido": "vuelta",
+      "puntos": 49,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R045",
+      "sentido": "ida",
+      "puntos": 50,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R045",
+      "sentido": "vuelta",
+      "puntos": 51,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R046",
+      "sentido": "ida",
+      "puntos": 57,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 2,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R046",
+      "sentido": "vuelta",
+      "puntos": 61,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R047",
+      "sentido": "ida",
+      "puntos": 144,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 1,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    },
+    {
+      "ruta": "R047",
+      "sentido": "vuelta",
+      "puntos": 188,
+      "pctA15m": 100,
+      "pctA30m": 100,
+      "maxM": 4,
+      "ajusteSinCalle": 0,
+      "pctAjustado": 100
+    }
+  ]
+}

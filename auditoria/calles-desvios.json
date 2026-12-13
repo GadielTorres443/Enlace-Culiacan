@@ -1,0 +1,156 @@
+{
+  "resumen": {
+    "fecha": "2026-12-13T01:09:45.587Z",
+    "casos": 12,
+    "propioEvitaCierre": 11,
+    "publicoEvitaCierre": 1,
+    "propioErrores": 0,
+    "publicoErrores": 0
+  },
+  "filas": [
+    {
+      "ruta": "R001",
+      "cierreM": 693,
+      "propio": {
+        "solapePct": 6,
+        "km": 2.84
+      },
+      "publico": {
+        "solapePct": 60,
+        "km": 0.69
+      }
+    },
+    {
+      "ruta": "R004",
+      "cierreM": 454,
+      "propio": {
+        "solapePct": 38,
+        "km": 0.45
+      },
+      "publico": {
+        "solapePct": 38,
+        "km": 0.45
+      }
+    },
+    {
+      "ruta": "R007",
+      "cierreM": 1428,
+      "propio": {
+        "solapePct": 3,
+        "km": 2.17
+      },
+      "publico": {
+        "solapePct": 28,
+        "km": 1.42
+      }
+    },
+    {
+      "ruta": "R010",
+      "cierreM": 857,
+      "propio": {
+        "solapePct": 3,
+        "km": 0.92
+      },
+      "publico": {
+        "solapePct": 5,
+        "km": 0.92
+      }
+    },
+    {
+      "ruta": "R013",
+      "cierreM": 875,
+      "propio": {
+        "solapePct": 4,
+        "km": 1.69
+      },
+      "publico": {
+        "solapePct": 47,
+        "km": 0.87
+      }
+    },
+    {
+      "ruta": "R016",
+      "cierreM": 561,
+      "propio": {
+        "solapePct": 7,
+        "km": 1.31
+      },
+      "publico": {
+        "solapePct": 28,
+        "km": 0.96
+      }
+    },
+    {
+      "ruta": "R019",
+      "cierreM": 459,
+      "propio": {
+        "solapePct": 8,
+        "km": 1.14
+      },
+      "publico": {
+        "solapePct": 40,
+        "km": 0.9
+      }
+    },
+    {
+      "ruta": "R022",
+      "cierreM": 652,
+      "propio": {
+        "solapePct": 6,
+        "km": 1.19
+      },
+      "publico": {
+        "solapePct": 45,
+        "km": 0.9
+      }
+    },
+    {
+      "ruta": "R026",
+      "cierreM": 583,
+      "propio": {
+        "solapePct": 5,
+        "km": 1.41
+      },
+      "publico": {
+        "solapePct": 27,
+        "km": 0.58
+      }
+    },
+    {
+      "ruta": "R029",
+      "cierreM": 473,
+      "propio": {
+        "solapePct": 10,
+        "km": 0.49
+      },
+      "publico": {
+        "solapePct": 44,
+        "km": 0.47
+      }
+    },
+    {
+      "ruta": "R032",
+      "cierreM": 482,
+      "propio": {
+        "solapePct": 8,
+        "km": 3.13
+      },
+      "publico": {
+        "solapePct": 35,
+        "km": 0.48
+      }
+    },
+    {
+      "ruta": "R035",
+      "cierreM": 460,
+      "propio": {
+        "solapePct": 8,
+        "km": 1.17
+      },
+      "publico": {
+        "solapePct": 56,
+        "km": 0.53
+      }
+    }
+  ]
+}
