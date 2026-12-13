@@ -62,10 +62,11 @@ export function loadSnapshot() {
   return snapshot;
 }
 
-export const queueSize = () => read(QUEUE_KEY, []).length;
+const pending = (queue) => queue.filter((q) => !q.rejected);
+export const queueSize = () => pending(read(QUEUE_KEY, [])).length;
 // SOS que el servidor no aceptó (teléfono desvinculado o registro rechazado): se conserva y se avisa al chofer
 export const rejectedSos = () => read(QUEUE_KEY, []).find((q) => q.kind === 'sos' && q.rejected) || null;
-export const discardRejectedSos = () => saveQueue(read(QUEUE_KEY, []).filter((q) => !q.rejected));
+export const discardRejectedSos = () => saveQueue(pending(read(QUEUE_KEY, [])));
 // Al volver a vincular el perfil se intenta de nuevo
 export const retryRejectedSos = () => saveQueue(read(QUEUE_KEY, []).map(({ rejected, ...q }) => q));
 
@@ -77,7 +78,7 @@ export function onQueueChange(listener) {
 
 function saveQueue(queue) {
   write(QUEUE_KEY, queue);
-  listeners.forEach((listener) => listener(queue.length));
+  listeners.forEach((listener) => listener(pending(queue).length));
 }
 
 export function enqueue(item) {
@@ -102,7 +103,7 @@ export async function flushQueue(send) {
   try {
     for (;;) {
       const queue = read(QUEUE_KEY, []);
-      const ready = queue.filter((q) => !q.rejected);
+      const ready = pending(queue);
       const item = ready.find((q) => q.kind === 'sos') || ready[0];
       if (!item) break;
       try {

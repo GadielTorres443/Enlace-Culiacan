@@ -447,7 +447,7 @@ export default function PassengerApp({
     if (!proximityAlertOn || !activeRoute || !hasRealGps) return;
     // Una unidad avisa una vez por vuelta: se rearma cuando ya se alejó más de 1 km
     for (const b of allRouteBuses) {
-      if ((b.streetDistKm ?? b.distKm) > 1 && b.distKm > 1 && !(b.eta <= arrivalPrefs.minutes)) alertedBusesRef.current.delete(b.id);
+      if ((b.streetDistKm ?? b.distKm) > 1 && b.distKm > 1 && (b.eta === null || b.eta > arrivalPrefs.minutes)) alertedBusesRef.current.delete(b.id);
     }
     // La unidad que viene en camino y llega primero; las que ya pasaron no avisan
     const candidate = allRouteBuses
@@ -988,7 +988,7 @@ export default function PassengerApp({
         {pickingDestOnMap && (
           <div className="dest-map-pick-banner" role="status">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Flag size={14} /> Toque el mapa para elegir su destino
+              <Flag size={14} /> Toca el mapa para elegir tu destino
             </span>
             <button
               type="button"
@@ -1348,7 +1348,7 @@ export default function PassengerApp({
                     <Navigation size={14} color="var(--terra-900)" style={{ flexShrink: 0 }} />
                     <input
                       type="text"
-                      autoFocus={!editingOrigin}
+                      autoFocus={!editingOrigin && !selectedDest}
                       value={destQuery}
                       onFocus={() => setEditingOrigin(false)}
                       onChange={(e) => {

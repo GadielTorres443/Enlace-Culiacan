@@ -1096,7 +1096,7 @@ export default function DriverApp({
             </div>
           </div>
 
-          {lostSosBanner}
+          {lostSosBanner && <div style={{ padding: '10px 14px' }}>{lostSosBanner}</div>}
           {/* 2-Tab Switcher: Nuevo registro | Ya estoy registrado (hidden when editing) */}
           {!isEditingProfile && (
             <div className="driver-auth-tabs" role="tablist">
@@ -1520,7 +1520,7 @@ export default function DriverApp({
             {shiftClosedRemotely && (
               <div className="form-error-msg shift-closed-msg" role="alert">
                 <span>
-                  <strong>Su turno se cerró.</strong> Pasaron más de 15 minutos sin señal o lo cerró el Centro de Movilidad. Inicie la ruta para volver a transmitir.
+                  <strong>Su turno se cerró.</strong> Pasaron más de 15 minutos sin señal o lo cerró el Centro de Movilidad.{awaitingApproval ? '' : ' Inicie la ruta para volver a transmitir.'}
                 </span>
                 <button type="button" onClick={() => setShiftClosedRemotely(false)} aria-label="Cerrar aviso">
                   <X size={14} aria-hidden="true" />
@@ -1929,8 +1929,8 @@ export default function DriverApp({
             </div>
 
             {/* One-Tap Cockpit Reports (Cooldown-Protected) + Priority SOS */}
-            {lostSosBanner}
             <div className="cockpit-reports">
+              {lostSosBanner}
               {/* El aviso ocupa el lugar del título: nada se mueve al aparecer */}
               <div
                 className={`cockpit-title${lastFeedback ? (/^(Sin|Se perdió|Error|No |Fuera|En cola)/.test(lastFeedback) ? ' warn' : ' ok') : ''}`}
