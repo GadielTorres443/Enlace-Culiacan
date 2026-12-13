@@ -1,0 +1,265 @@
+{
+  "resumen": {
+    "fecha": "2026-12-13T01:04:11.153Z",
+    "perfil": "car",
+    "trayectos": 15,
+    "propioFalla": 0,
+    "publicoFalla": 0,
+    "msMedianaPropio": 11,
+    "msMedianaPublico": 193,
+    "difKmMediana": 0.01,
+    "pctDentro10": 87
+  },
+  "filas": [
+    {
+      "ruta": "R001",
+      "propio": {
+        "km": 2.79,
+        "ms": 60,
+        "calles": [
+          "Avenida Paseo de los Olivos",
+          "Calle Central",
+          "Avenida Álvaro Obregón"
+        ]
+      },
+      "publico": {
+        "km": 2.78,
+        "ms": 599,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R004",
+      "propio": {
+        "km": 1.55,
+        "ms": 26,
+        "calles": [
+          "Carretera Culiacán - Altata",
+          "SIN 30"
+        ]
+      },
+      "publico": {
+        "km": 1.55,
+        "ms": 189,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R007",
+      "propio": {
+        "km": 2.23,
+        "ms": 14,
+        "calles": [
+          "De Los Rosales",
+          "Calle General Eulogio Parra",
+          "Avenida Manuel Estrada"
+        ]
+      },
+      "publico": {
+        "km": 2.23,
+        "ms": 328,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R010",
+      "propio": {
+        "km": 3.5,
+        "ms": 12,
+        "calles": [
+          "Avenida Constituyente Francisco José Múgica",
+          "Boulevard Lomas de San Isidro",
+          "Boulevard Manuel J. Clouthier"
+        ]
+      },
+      "publico": {
+        "km": 2.35,
+        "ms": 351,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R013",
+      "propio": {
+        "km": 1.71,
+        "ms": 9,
+        "calles": [
+          "Calle Cáncer",
+          "Boulevard Pedro María Anaya"
+        ]
+      },
+      "publico": {
+        "km": 1.71,
+        "ms": 193,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R016",
+      "propio": {
+        "km": 2.28,
+        "ms": 16,
+        "calles": [
+          "Calle Honorable Ayuntamiento",
+          "Avenida Mar Báltico",
+          "Calle Profesora Martiniana Romero"
+        ]
+      },
+      "publico": {
+        "km": 2.3,
+        "ms": 198,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R019",
+      "propio": {
+        "km": 2.34,
+        "ms": 14,
+        "calles": [
+          "Avenida General Benjamín Hill",
+          "Avenida Aztlán",
+          "Calle Francisco R. Serrano"
+        ]
+      },
+      "publico": {
+        "km": 2.33,
+        "ms": 195,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R022",
+      "propio": {
+        "km": 2.16,
+        "ms": 14,
+        "calles": [
+          "Internacional México 15",
+          "MEX 15",
+          "Boulevard Lola Beltrán"
+        ]
+      },
+      "publico": {
+        "km": 2.16,
+        "ms": 185,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R025",
+      "propio": {
+        "km": 2.04,
+        "ms": 8,
+        "calles": [
+          "Calzada Heroico Colegio Militar",
+          "MEX 15",
+          "Boulevard Francisco I. Madero"
+        ]
+      },
+      "publico": {
+        "km": 2.04,
+        "ms": 187,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R028",
+      "propio": {
+        "km": 2.13,
+        "ms": 11,
+        "calles": [
+          "Calzada Heroico Colegio Militar",
+          "MEX 15"
+        ]
+      },
+      "publico": {
+        "km": 2.12,
+        "ms": 186,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R031",
+      "propio": {
+        "km": 2.27,
+        "ms": 8,
+        "calles": [
+          "Boulevard Doctor Enrique Cabrera",
+          "Internacional México 15",
+          "MEX 15"
+        ]
+      },
+      "publico": {
+        "km": 1.97,
+        "ms": 187,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R034",
+      "propio": {
+        "km": 2.07,
+        "ms": 8,
+        "calles": [
+          "Avenida El Capule",
+          "Avenida Mármol",
+          "Sanalona"
+        ]
+      },
+      "publico": {
+        "km": 1.99,
+        "ms": 475,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R037",
+      "propio": {
+        "km": 2.84,
+        "ms": 11,
+        "calles": [
+          "Calle Hacienda del Valle Quiapan",
+          "Avenida de las Fuentes",
+          "Calle Licenciado Aarón Irízar López"
+        ]
+      },
+      "publico": {
+        "km": 2.77,
+        "ms": 189,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R040",
+      "propio": {
+        "km": 1.71,
+        "ms": 7,
+        "calles": [
+          "Boulevard Emiliano Zapata"
+        ]
+      },
+      "publico": {
+        "km": 1.71,
+        "ms": 193,
+        "calles": []
+      }
+    },
+    {
+      "ruta": "R043",
+      "propio": {
+        "km": 1.96,
+        "ms": 9,
+        "calles": [
+          "Boulevard Ciudades Hermanas",
+          "Jesus Andrade",
+          "Boulevard Emiliano Zapata"
+        ]
+      },
+      "publico": {
+        "km": 1.9,
+        "ms": 201,
+        "calles": []
+      }
+    }
+  ]
+}

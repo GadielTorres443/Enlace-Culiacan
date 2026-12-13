@@ -12,6 +12,7 @@
 //   CALLES_DIR       carpeta de trabajo y de montaje          (por defecto data/calles dentro del proyecto)
 //   CALLES_BBOX      "oeste,sur,este,norte" del recorte       (por defecto -107.60,24.62,-107.20,24.95)
 //   CALLES_PBF_URL   extracto de origen                       (por defecto México completo de Geofabrik)
+//   CALLES_ORIGEN_DIR carpeta del extracto completo (por defecto CALLES_DIR + "-origen", fuera del montaje)
 //   CALLES_PBF_LOCAL ruta a un .osm.pbf ya descargado (omite la descarga)
 //   OSMIUM_IMAGE     imagen Docker con osmium si no está instalado (por defecto stefda/osmium-tool)
 import fs from 'node:fs';
@@ -32,13 +33,16 @@ const iniciar = process.argv.includes('--iniciar');
 if (!/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/.test(bbox)) throw new Error('CALLES_BBOX debe ser "oeste,sur,este,norte" en grados');
 fs.mkdirSync(dir, { recursive: true });
 
-const origen = process.env.CALLES_PBF_LOCAL ? path.resolve(process.env.CALLES_PBF_LOCAL) : path.join(dir, 'mexico.osm.pbf');
+// El extracto completo va FUERA de la carpeta que monta Docker: Valhalla construye los tiles con todos los .pbf que encuentre ahí
+const dirOrigen = path.resolve(raiz, process.env.CALLES_ORIGEN_DIR || `${dir}-origen`);
+const origen = process.env.CALLES_PBF_LOCAL ? path.resolve(process.env.CALLES_PBF_LOCAL) : path.join(dirOrigen, 'mexico.osm.pbf');
 const salida = path.join(dir, 'culiacan.osm.pbf');
 
 if (!process.env.CALLES_PBF_LOCAL && (actualizar || !fs.existsSync(origen))) {
   console.log(`Descargando ${urlPbf} (≈650 MB; puede tardar)…`);
   const res = await fetch(urlPbf, { headers: { 'User-Agent': 'EnlaceCuliacan-calles/1.0' } });
   if (!res.ok || !res.body) throw new Error(`La descarga falló: ${res.status}`);
+  fs.mkdirSync(dirOrigen, { recursive: true });
   const parcial = `${origen}.part`;
   await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(parcial));
   fs.renameSync(parcial, origen);
@@ -50,8 +54,7 @@ const args = ['extract', '-b', bbox, '--strategy=complete_ways', '--overwrite'];
 let r = spawnSync('osmium', [...args, '-o', salida, origen], { stdio: 'inherit' });
 if (r.error) {
   // osmium no está instalado: se usa Docker (se monta la carpeta del extracto y la de salida)
-  const dirOrigen = path.dirname(origen);
-  const docker = ['run', '--rm', '--entrypoint', 'osmium', '-v', `${dirOrigen}:/origen:ro`, '-v', `${dir}:/destino`, imagenOsmium];
+  const docker = ['run', '--rm', '--entrypoint', 'osmium', '-v', `${path.dirname(origen)}:/origen:ro`, '-v', `${dir}:/destino`, imagenOsmium];
   r = spawnSync('docker', [...docker, ...args, '-o', '/destino/culiacan.osm.pbf', `/origen/${path.basename(origen)}`], { stdio: 'inherit' });
   if (r.error) throw new Error('Se necesita osmium o Docker para recortar el extracto (ver INSTALACION.md).');
 }
