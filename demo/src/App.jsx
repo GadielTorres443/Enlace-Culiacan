@@ -24,7 +24,7 @@ import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { speakText } from './utils/accessibility';
 import { api, getDriverAuth, setDriverAuth, flushDriverQueue } from './utils/api';
 import { realDriverToBus } from './utils/driverBus';
-import { loadSnapshot, saveSnapshot } from './utils/offlineStore';
+import { PRIVATE_DRIVER_FIELDS, loadSnapshot, saveSnapshot } from './utils/offlineStore';
 import { withThemeFade } from './utils/themeFade';
 import useNow from './hooks/useNow';
 import { buildSampleDetour, detourStatus, isDemoDetour } from './utils/detours';
@@ -64,23 +64,6 @@ function getTimeStr() {
 
 // Personal operator fields: the public API omits them, so keep the copy this device already has
 // (own profile or admin panel) when a public snapshot or patch for the same driver arrives.
-const PRIVATE_DRIVER_FIELDS = [
-  'fullName',
-  'paternalSurname',
-  'maternalSurname',
-  'phone',
-  'licenseNumber',
-  'createdAt',
-  'email',
-  'emailVerified',
-  'phoneVerified',
-  'ineLast4',
-  'licenseCheck',
-  'ineCheck',
-  'docsCheckMode',
-  'docsCheckedAt',
-];
-
 function pickPrivateDriverFields(driver) {
   const out = {};
   if (!driver) return out;
@@ -108,11 +91,14 @@ function rememberPrivateDriver(driver) {
 function mergeDriver(prevDriver, nextDriver) {
   rememberPrivateDriver(nextDriver);
   return {
-    ...privateDriverCache.get(nextDriver.id),
     ...pickPrivateDriverFields(prevDriver),
+    ...privateDriverCache.get(nextDriver.id),
     ...nextDriver,
   };
 }
+
+// Aplica a un registro ya en pantalla los datos personales recién recibidos (los nuevos mandan)
+const withFreshPrivateFields = (driver) => ({ ...driver, ...privateDriverCache.get(driver.id) });
 
 export default function App() {
   const device = useDeviceLayout();
@@ -197,6 +183,8 @@ export default function App() {
   // 100% REAL state hydrated & streamed via SSE
   const [dbConnected, setDbConnected] = useState(false);
   const [registeredDrivers, setRegisteredDrivers] = useState([]);
+  const registeredDriversRef = useRef(registeredDrivers);
+  registeredDriversRef.current = registeredDrivers;
   const [realHotspots, setRealHotspots] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [routeOverrides, setRouteOverrides] = useState([]);
@@ -217,12 +205,16 @@ export default function App() {
   const [activeBusId, setActiveBusId] = useState(null);
   const [rampConfirmedMsg, setRampConfirmedMsg] = useState('');
   const rampConfirmTimerRef = useRef(null);
+  const [actionError, setActionError] = useState('');
+  const [passengerAlertsOn, setPassengerAlertsOn] = useState(false);
+  const actionErrorTimerRef = useRef(null);
   const myRampRequestRef = useRef(null); // { driverId, assisted } de la rampa que pidió este pasajero
   const [rampPendingMine, setRampPendingMine] = useState(false);
 
   useEffect(() => {
     return () => {
       if (rampConfirmTimerRef.current) clearTimeout(rampConfirmTimerRef.current);
+      clearTimeout(actionErrorTimerRef.current);
     };
   }, []);
 
@@ -299,7 +291,7 @@ export default function App() {
     try {
       const { drivers } = await api.getDriversFull();
       (drivers || []).forEach(rememberPrivateDriver);
-      setRegisteredDrivers((prev) => prev.map((d) => mergeDriver(d, d)));
+      setRegisteredDrivers((prev) => prev.map(withFreshPrivateFields));
     } catch {}
   }, []);
   const scheduleGovDriversRefresh = useCallback(() => {
@@ -335,7 +327,8 @@ export default function App() {
       setMyDriverId((savedId) => {
         if (!savedId) return null;
         const exists = dbDrivers.some((d) => d.id === savedId);
-        if (!exists) {
+        // La copia sin conexión puede ser anterior al registro: solo el servidor puede desvincular
+        if (!exists && !data.savedAt) {
           try {
             window.localStorage.removeItem('enlace_culiacan_device_driver_id');
           } catch {}
@@ -482,7 +475,7 @@ export default function App() {
       .then(({ driver }) => {
         if (!active || !driver) return;
         rememberPrivateDriver(driver);
-        setRegisteredDrivers((prev) => prev.map((d) => mergeDriver(d, d)));
+        setRegisteredDrivers((prev) => prev.map(withFreshPrivateFields));
       })
       .catch((err) => {
         if (!active) return;
@@ -542,7 +535,8 @@ export default function App() {
       active = false;
     };
   }, [myDriverId, rampPending, hasRampCoords, linkedDriverForSse?.rampStopName]);
-  const pauseSseInBackground = tabHidden && !isDriverActiveOnDevice;
+  // Con un aviso de llegada pedido, el pasajero debe recibir posiciones aunque guarde el teléfono
+  const pauseSseInBackground = tabHidden && !isDriverActiveOnDevice && !passengerAlertsOn;
 
   const sseSubConfig = useMemo(() => {
     const scope = world === 'gov' ? 'all' : 'filtered';
@@ -1019,8 +1013,16 @@ export default function App() {
     return driver;
   };
 
+  // Devuelve { needsCode, ... } si falta el código enviado al celular registrado
   const handleRecoverDriver = async (identifier, phoneLast4 = '') => {
-    const { driver } = await api.recoverDriver(identifier, phoneLast4);
+    const res = await api.recoverDriver(identifier, phoneLast4);
+    return res.needsCode ? res : linkRecoveredDriver(res.driver);
+  };
+
+  const handleConfirmRecovery = async (recoveryId, code) =>
+    linkRecoveredDriver((await api.confirmRecovery(recoveryId, code)).driver);
+
+  const linkRecoveredDriver = (driver) => {
     rememberPrivateDriver(driver);
     setDbConnected(true);
     setRegisteredDrivers((prev) => {
@@ -1105,6 +1107,7 @@ export default function App() {
   }, []);
 
   const handleUpdateDriverLocation = useCallback(async (driverId, lat, lng, meta = null) => {
+    const before = registeredDriversRef.current.find((d) => d.id === driverId);
     setRegisteredDrivers((prev) =>
       prev.map((d) =>
         d.id === driverId
@@ -1141,6 +1144,16 @@ export default function App() {
     } catch (err) {
       // Otro teléfono recuperó este perfil o el token ya no vale: se desvincula para que el chofer lo note
       if (err?.status === 401 && err.code === 'DRIVER_AUTH_REQUIRED') unlinkIfRevoked(driverId);
+      // El servidor la rechazó: la unidad vuelve a su última posición aceptada (sin red queda en cola y sí vale)
+      if (err?.status && before) {
+        setRegisteredDrivers((prev) =>
+          prev.map((d) =>
+            d.id === driverId && d.lat === lat && d.lng === lng
+              ? { ...d, lat: before.lat, lng: before.lng, direction: before.direction, speedKmh: before.speedKmh }
+              : d
+          )
+        );
+      }
     }
   }, [unlinkIfRevoked]);
 
@@ -1163,6 +1176,13 @@ export default function App() {
     return summary || null;
   };
 
+  // El motivo del rechazo se muestra en el panel; antes se descartaba en silencio
+  const showActionError = (err) => {
+    setActionError(err?.message || 'No fue posible completar la acción.');
+    clearTimeout(actionErrorTimerRef.current);
+    actionErrorTimerRef.current = setTimeout(() => setActionError(''), 8000);
+  };
+
   const handleDriverApproval = async (driverId, approval) => {
     try {
       await runProtectedGovAction(async () => {
@@ -1170,7 +1190,9 @@ export default function App() {
         setRegisteredDrivers((prev) => prev.map((d) => (d.id === driverId ? mergeDriver(d, driver) : d)));
         if (alert) prependUniqueAlert(alert);
       }, 'Inicie sesión para aprobar operadores.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const handleDeleteDriver = async (driverId) => {
@@ -1186,7 +1208,9 @@ export default function App() {
           setDriverAuth(null);
         }
       }, 'Inicie sesión institucional para dar de baja un operador del padrón.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const handleToggleDriverStatus = async (driver) => {
@@ -1205,14 +1229,16 @@ export default function App() {
         setRegisteredDrivers((prev) => prev.map((d) => (d.id === driver.id ? mergeDriver(d, updated) : d)));
         if (alert) prependUniqueAlert(alert);
       }, 'Inicie sesión institucional para pausar o activar operadores.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const pushAlert = (alertObj, persistToDb = true, driverId = null) => {
     prependUniqueAlert(alertObj);
     // Los reportes del chofer se intentan siempre: sin señal quedan en cola
     if (persistToDb && (dbConnected || driverId)) {
-      api
+      return api
         .createAlert(
           {
             type: alertObj.type,
@@ -1229,9 +1255,11 @@ export default function App() {
               ...prev.filter((a) => a.id !== alertObj.id && a.id !== res.alert.id),
             ]);
           }
+          return null;
         })
-        .catch(() => {});
+        .catch((err) => err);
     }
+    return Promise.resolve(null);
   };
 
   const handleRequestRamp = async (busId, stopName) => {
@@ -1300,29 +1328,13 @@ export default function App() {
     if (!bus) return;
 
     if (bus.isReal && bus.driverDbId) {
-      setRegisteredDrivers((prev) =>
-        prev.map((d) =>
-          d.id === bus.driverDbId
-            ? {
-                ...d,
-                rampRequested: false,
-                rampStopName: null,
-                rampCoords: null,
-                rampsAssisted: Number(d.rampsAssisted || 0) + (d.rampRequested ? 1 : 0),
-              }
-            : d
-        )
-      );
-      api
-        .updateDriverRamp(bus.driverDbId, false, null)
-        .then((res) => {
-          if (res?.driver) {
-            setRegisteredDrivers((prev) =>
-              prev.map((d) => (d.id === bus.driverDbId ? mergeDriver(d, res.driver) : d))
-            );
-          }
-        })
-        .catch(() => {});
+      // Solo se da por confirmada cuando el servidor la acepta: si falla, la solicitud sigue en pantalla
+      const res = await api.updateDriverRamp(bus.driverDbId, false, null);
+      if (res?.driver) {
+        setRegisteredDrivers((prev) =>
+          prev.map((d) => (d.id === bus.driverDbId ? mergeDriver({ ...d, rampCoords: null }, res.driver) : d))
+        );
+      }
     } else if (demoMode) {
       setDemoBuses((prev) =>
         prev.map((b) => (b.id === busId ? { ...b, rampRequested: false } : b))
@@ -1354,7 +1366,8 @@ export default function App() {
       detail: `Reportado por operador (${unitCode})`,
       time: getTimeStr(),
     };
-    pushAlert(alertObj, true, myDriverId);
+    // Devuelve el error (o null) para que el chofer sepa si se envió, quedó en cola o fue rechazado
+    return pushAlert(alertObj, true, myDriverId);
   };
 
   const handleReportWaiting = async ({ routeId, stopName, coords }) => {
@@ -1423,7 +1436,9 @@ export default function App() {
       await runProtectedGovAction(async () => {
         await api.downloadExport(filename);
       }, 'Inicie sesión institucional para descargar reportes oficiales.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const handleApproveHotspot = async (hotspotId) => {
@@ -1441,7 +1456,9 @@ export default function App() {
         setRealHotspots((prev) => prev.map((h) => (h.id === hotspotId ? hotspot : h)));
         if (alert) prependUniqueAlert(alert);
       }, 'Inicie sesión institucional para aprobar paradas oficiales.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const handleRejectHotspot = async (hotspotId) => {
@@ -1457,7 +1474,9 @@ export default function App() {
         setRealHotspots((prev) => prev.filter((h) => h.id !== hotspotId));
         if (alert) prependUniqueAlert(alert);
       }, 'Inicie sesión institucional para denegar o eliminar paradas.');
-    } catch {}
+    } catch (err) {
+      showActionError(err);
+    }
   };
 
   const handleSaveRouteGeometry = async (routeId, payload) => {
@@ -1614,6 +1633,7 @@ export default function App() {
                   colorTheme={passengerPrefs.colorTheme}
                   onSelectColorTheme={passengerPrefs.setColorTheme}
                   settings={passengerPrefs}
+                  onAlertsActive={setPassengerAlertsOn}
                 />
               </div>
             )}
@@ -1636,6 +1656,7 @@ export default function App() {
                   myDriver={myDriver}
                   onRegisterDriver={handleRegisterDriver}
                   onRecoverDriver={handleRecoverDriver}
+                  onConfirmRecovery={handleConfirmRecovery}
                   onUpdateDriverProfile={handleUpdateDriverProfile}
                   onSetDriverAc={handleSetDriverAc}
                   onUnlinkDeviceDriver={handleUnlinkDeviceDriver}
@@ -1660,6 +1681,14 @@ export default function App() {
       )}
 
       {world === 'gov' && offlineBanner}
+      {world === 'gov' && actionError && (
+        <div className={`offline-banner action-error${adminPrefs.highContrast ? ' high-contrast' : ''}`} role="alert">
+          {actionError}
+          <button type="button" onClick={() => setActionError('')} aria-label="Cerrar aviso">
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* WORLD 2: FULL-BLEED GOVERNMENT CONTROL CENTER (LAZY LOADED) */}
       {world === 'gov' && (

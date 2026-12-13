@@ -48,6 +48,35 @@ function useCountdown(seconds) {
   return left;
 }
 
+// Avance del registro en esta pestaña: Android suele descartarla al salir a leer el correo o el SMS.
+// Nunca se guarda la clave de elector; todo se borra al terminar, al volver a empezar o al cerrar la pestaña.
+const DRAFT_KEY = 'enlace_culiacan_registro_borrador';
+function loadDraft() {
+  try {
+    const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) || 'null');
+    const ageSec = Math.round((Date.now() - draft.savedAt) / 1000);
+    const { reg } = draft;
+    if (!reg?.registroId || !reg.registroToken || ageSec < 0 || reg.expiresInSec - ageSec <= 0) return null;
+    const age = (code) =>
+      code && code.expiresInSec > ageSec
+        ? { ...code, expiresInSec: code.expiresInSec - ageSec, resendInSec: Math.max(0, code.resendInSec - ageSec) }
+        : null;
+    return {
+      ...draft,
+      reg: { ...reg, expiresInSec: reg.expiresInSec - ageSec, emailCode: age(reg.emailCode), phoneCode: age(reg.phoneCode) },
+    };
+  } catch {
+    return null;
+  }
+}
+function saveDraft(draft) {
+  try {
+    if (draft) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {}
+}
+const EMPTY_DOCS = { firstName: '', paternalSurname: '', maternalSurname: '', licenseNumber: '', claveElector: '' };
+
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function SuccessMark({ text }) {
@@ -67,7 +96,7 @@ function CodeStep({ channel, reg, onReg, onVerified, config }) {
   const isMail = channel === 'correo';
   const info = isMail ? reg.emailCode : reg.phoneCode;
   const [code, setCode] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState((!isMail && reg.smsError) || '');
   const [shake, setShake] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -102,7 +131,7 @@ function CodeStep({ channel, reg, onReg, onVerified, config }) {
     setError('');
     try {
       const next = await api.registroReenviar(reg, channel);
-      onReg({ ...reg, ...next });
+      onReg({ ...reg, ...next, smsError: '' });
       setCode('');
       setShake((n) => n + 1);
     } catch (e) {
@@ -134,7 +163,7 @@ function CodeStep({ channel, reg, onReg, onVerified, config }) {
       />
       <div className="reg-live" aria-live="polite">
         <div className="reg-hint tabular">
-          {dead ? 'El código venció. Pide uno nuevo.' : `Vence en ${fmt(expires)}`}
+          {!info ? 'Pide un código nuevo para continuar.' : dead ? 'El código venció. Pide uno nuevo.' : `Vence en ${fmt(expires)}`}
         </div>
         {error && <div className="form-error-msg reg-error" role="alert">{error}</div>}
       </div>
@@ -151,13 +180,15 @@ function CodeStep({ channel, reg, onReg, onVerified, config }) {
 }
 
 export default function DriverRegistration({ config, concessionaires, onRegister, onCancel, canCancel }) {
-  const [step, setStep] = useState('contacto');
+  const [draft] = useState(loadDraft);
+  const [step, setStep] = useState(draft?.step || 'contacto');
   const [dir, setDir] = useState('fwd');
-  const [reg, setReg] = useState(null);
+  const [reg, setReg] = useState(draft?.reg || null);
+  const regAtRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [contact, setContact] = useState({ email: '', phone: '' });
-  const [docs, setDocs] = useState({ firstName: '', paternalSurname: '', maternalSurname: '', licenseNumber: '', claveElector: '' });
+  const [docs, setDocs] = useState(() => ({ ...EMPTY_DOCS, ...draft?.docs }));
   const [docResult, setDocResult] = useState(null);
   const [unit, setUnit] = useState(() => ({
     unitCode: '',
@@ -166,12 +197,29 @@ export default function DriverRegistration({ config, concessionaires, onRegister
     routeId: '',
     accessible: false,
     hasAc: getLastAc(),
+    ...draft?.unit,
   }));
   const topRef = useRef(null);
   const form = useFormErrors();
 
   // Los errores del servidor que son de un dato concreto se marcan en su campo
   const showError = (err, fallback) => {
+    // Registro vencido o ya usado: se vuelve al inicio para no dejar al chofer en un paso sin salida
+    if (/^REGISTRATION_/.test(err.code || '')) {
+      setReg(null);
+      setDocResult(null);
+      setDir('back');
+      setStep('contacto');
+      setError(err.message);
+      return;
+    }
+    if (err.code === 'LICENSE_CHANGED') {
+      setDocResult(null);
+      setDir('back');
+      setStep('docs');
+      setError(err.message);
+      return;
+    }
     const field = FIELD_BY_CODE[err.code];
     if (field) form.fail(field, err.message);
     else setError(err.message || fallback);
@@ -179,6 +227,16 @@ export default function DriverRegistration({ config, concessionaires, onRegister
   useEffect(() => {
     if (error) topRef.current?.querySelector('.reg-error')?.scrollIntoView({ block: 'center' });
   }, [error]);
+
+  useEffect(() => {
+    if (!reg) {
+      saveDraft(null);
+      return;
+    }
+    // Los segundos restantes cuentan desde que el servidor respondió, no desde el último guardado
+    if (regAtRef.current?.reg !== reg) regAtRef.current = { reg, at: Date.now() };
+    saveDraft({ step, reg, docs: { ...docs, claveElector: '' }, unit, savedAt: regAtRef.current.at });
+  }, [step, reg, docs, unit]);
 
   const go = (next, direction = 'fwd') => {
     setDir(direction);
@@ -253,6 +311,7 @@ export default function DriverRegistration({ config, concessionaires, onRegister
         },
         reg.registroToken
       );
+      saveDraft(null);
     } catch (err) {
       showError(err, 'No fue posible completar el registro.');
     } finally {

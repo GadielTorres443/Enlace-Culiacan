@@ -1,4 +1,4 @@
-import { enqueue, flushQueue } from './offlineStore';
+import { enqueue, flushQueue, retryRejectedSos } from './offlineStore';
 // Vacío = mismo origen (web). Las apps empaquetadas definen VITE_API_BASE con la URL del servidor.
 const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
 
@@ -85,7 +85,11 @@ function driverHeaders(driverId) {
 }
 
 function storeDriverToken(data) {
-  if (data?.driver?.id && data.driverToken) setDriverAuth(data.driver.id, data.driverToken);
+  if (data?.driver?.id && data.driverToken) {
+    setDriverAuth(data.driver.id, data.driverToken);
+    retryRejectedSos();
+    flushDriverQueue();
+  }
   return data;
 }
 
@@ -179,7 +183,7 @@ const sendAlert = (payload, driverId) =>
 
 export function flushDriverQueue() {
   return flushQueue((item) => {
-    if (item.kind === 'location') return sendLocation(item.driverId, { ...item.body, recordedMs: item.at }, true);
+    if (item.kind === 'location') return sendLocation(item.driverId, { ...item.body, recordedMs: item.at, sentMs: Date.now() }, true);
     if (item.kind === 'sos') return sendEmergency(item.driverId, item.active, item.note);
     return sendAlert(
       { ...item.payload, detail: `${item.payload.detail || ''} · Enviado al recuperar señal`.slice(0, 300) },
@@ -190,7 +194,6 @@ export function flushDriverQueue() {
 
 export const api = {
   getState: () => apiRequest('/api/state'),
-  getHealth: () => apiRequest('/api/health'),
   geocodePlaces: (query, signal) =>
     apiRequest(`/api/geocode?q=${encodeURIComponent(query)}`, { signal }),
   getTripDetails: async (walks, points, signal) => {
@@ -364,6 +367,11 @@ export const api = {
     apiRequest('/api/drivers/recover', {
       method: 'POST',
       body: JSON.stringify({ identifier, phoneLast4 }),
+    }).then(storeDriverToken),
+  confirmRecovery: (recoveryId, code) =>
+    apiRequest('/api/drivers/recover/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ recoveryId, code }),
     }).then(storeDriverToken),
   getDriverProfile: (id) =>
     apiRequest(`/api/drivers/${id}/profile`, { headers: driverHeaders(id) }),

@@ -5,7 +5,22 @@ const QUEUE_KEY = 'enlace_culiacan_driver_queue';
 const MAX_QUEUE = 500;
 const STALE_BUS_MS = 30 * 60 * 1000;
 // Nunca se guardan datos personales de operadores
-const PRIVATE_FIELDS = ['fullName', 'paternalSurname', 'maternalSurname', 'phone', 'licenseNumber', 'createdAt', 'rampCoords'];
+export const PRIVATE_DRIVER_FIELDS = [
+  'fullName',
+  'paternalSurname',
+  'maternalSurname',
+  'phone',
+  'licenseNumber',
+  'createdAt',
+  'email',
+  'emailVerified',
+  'phoneVerified',
+  'ineLast4',
+  'licenseCheck',
+  'ineCheck',
+  'docsCheckMode',
+  'docsCheckedAt',
+];
 
 function read(key, fallback) {
   try {
@@ -23,7 +38,7 @@ function write(key, value) {
 
 const toPublic = (driver) => {
   const copy = { ...driver };
-  PRIVATE_FIELDS.forEach((field) => delete copy[field]);
+  for (const field of [...PRIVATE_DRIVER_FIELDS, 'rampCoords']) delete copy[field];
   return copy;
 };
 
@@ -48,6 +63,11 @@ export function loadSnapshot() {
 }
 
 export const queueSize = () => read(QUEUE_KEY, []).length;
+// SOS que el servidor no aceptó (teléfono desvinculado o registro rechazado): se conserva y se avisa al chofer
+export const rejectedSos = () => read(QUEUE_KEY, []).find((q) => q.kind === 'sos' && q.rejected) || null;
+export const discardRejectedSos = () => saveQueue(read(QUEUE_KEY, []).filter((q) => !q.rejected));
+// Al volver a vincular el perfil se intenta de nuevo
+export const retryRejectedSos = () => saveQueue(read(QUEUE_KEY, []).map(({ rejected, ...q }) => q));
 
 const listeners = new Set();
 export function onQueueChange(listener) {
@@ -75,19 +95,24 @@ export function enqueue(item) {
 
 let flushing = false;
 
-// Envía en orden (el SOS primero). Se detiene si sigue sin red; lo que el servidor rechaza se descarta.
+// Envía en orden (el SOS primero). Se detiene si sigue sin red; lo que el servidor rechaza se descarta, salvo un SOS.
 export async function flushQueue(send) {
   if (flushing) return;
   flushing = true;
   try {
     for (;;) {
       const queue = read(QUEUE_KEY, []);
-      const item = queue.find((q) => q.kind === 'sos') || queue[0];
+      const ready = queue.filter((q) => !q.rejected);
+      const item = ready.find((q) => q.kind === 'sos') || ready[0];
       if (!item) break;
       try {
         await send(item);
       } catch (err) {
         if (err?.code === 'NETWORK' || err?.status === 429 || err?.status >= 500) break;
+        if (item.kind === 'sos' && item.active && (err?.status === 401 || err?.status === 403)) {
+          saveQueue(read(QUEUE_KEY, []).map((q) => (q.id === item.id ? { ...q, rejected: true } : q)));
+          continue;
+        }
       }
       saveQueue(read(QUEUE_KEY, []).filter((q) => q.id !== item.id));
     }

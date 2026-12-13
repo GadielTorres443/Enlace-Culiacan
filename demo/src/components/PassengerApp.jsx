@@ -87,6 +87,7 @@ export default function PassengerApp({
   offlineMapState = null,
   onRequestRamp,
   onReportWaiting,
+  onAlertsActive,
   rampConfirmedMsg,
   rampPending = false,
   voiceEnabled,
@@ -156,16 +157,20 @@ export default function PassengerApp({
   const toggleProximityAlert = async () => {
     const next = !proximityAlertOn;
     setAlertRouteId(next ? activeRoute.id : null);
-    if (next && !arrivalPrefs.system && notificationStatus() === 'default') {
+    if (next && notificationStatus() === 'default') {
       if ((await requestNotificationPermission()) === 'granted') {
         updateArrivalPrefs({ ...arrivalPrefs, system: true });
       }
     }
   };
   const [proximityTriggeredMsg, setProximityTriggeredMsg] = useState('');
-  const lastAlertBusKeyRef = useRef('');
+  const alertedBusesRef = useRef(new Set()); // unidades que ya avisaron en esta vuelta
 
   const [alightAlertOn, setAlightAlertOn] = useState(false);
+  useEffect(() => {
+    onAlertsActive?.(proximityAlertOn || alightAlertOn);
+    return () => onAlertsActive?.(false);
+  }, [onAlertsActive, proximityAlertOn, alightAlertOn]);
   const [alightTriggeredMsg, setAlightTriggeredMsg] = useState('');
   const lastAlightTripKeyRef = useRef('');
 
@@ -430,7 +435,7 @@ export default function PassengerApp({
 
   // Reset proximity notification tracking when route changes or alert turned off
   useEffect(() => {
-    lastAlertBusKeyRef.current = '';
+    alertedBusesRef.current = new Set();
     setProximityTriggeredMsg('');
   }, [activeRouteKey, proximityAlertOn]);
 
@@ -440,15 +445,18 @@ export default function PassengerApp({
   // Monitor arriving unit when proximity alert is enabled (<= 3 min or <= 0.5 km)
   useEffect(() => {
     if (!proximityAlertOn || !activeRoute || !hasRealGps) return;
+    // Una unidad avisa una vez por vuelta: se rearma cuando ya se alejó más de 1 km
+    for (const b of allRouteBuses) {
+      if ((b.streetDistKm ?? b.distKm) > 1 && b.distKm > 1 && !(b.eta <= arrivalPrefs.minutes)) alertedBusesRef.current.delete(b.id);
+    }
     // La unidad que viene en camino y llega primero; las que ya pasaron no avisan
     const candidate = allRouteBuses
       .filter((b) => b.approaching && b.eta !== null)
       .sort((a, b) => a.eta - b.eta)[0];
     if (!candidate) return;
     if (candidate.eta <= arrivalPrefs.minutes || (candidate.streetDistKm != null && candidate.streetDistKm <= 0.5)) {
-      const key = `${activeRoute.id}:${candidate.id}`;
-      if (lastAlertBusKeyRef.current !== key) {
-        lastAlertBusKeyRef.current = key;
+      if (!alertedBusesRef.current.has(candidate.id)) {
+        alertedBusesRef.current.add(candidate.id);
         const title = `Tu camión llega en ${candidate.eta} min`;
         const detail = `${candidate.unitCode} · ${activeRoute.name} · a ${kmText(candidate.streetDistKm)}`;
         setProximityTriggeredMsg(`${title} (${detail})`);
@@ -501,13 +509,13 @@ export default function PassengerApp({
             isTransferDrop
               ? `Atención: prepárate para bajar en ${leg.alightName}, a ${distM} metros, y transbordar a la ruta ${nextRouteName}.`
               : `Atención: prepárate para bajar en ${leg.alightName}, a ${distM} metros.`,
-            true
+            arrivalPrefs.sound
           );
         }
         break;
       }
     }
-  }, [alightAlertOn, activeTrip, passengerLocation, hasRealGps]);
+  }, [alightAlertOn, activeTrip, passengerLocation, hasRealGps, arrivalPrefs]);
 
   // Map click is ONLY active when explicitly picking a destination in "¿A dónde vas?"
   // (NEVER moves the passenger's real fixed GPS location!)
@@ -662,10 +670,13 @@ export default function PassengerApp({
       if (onRequestLocation) onRequestLocation();
       return;
     }
+    const targetRouteId = activeRoute?.id || nearbyRoutesData.items[0]?.route?.id;
+    if (!targetRouteId) {
+      showTempWaitingError('Ninguna ruta pasa cerca de ti. Elige la ruta que esperas e intenta de nuevo.');
+      return;
+    }
     setWaitingBusy(true);
     try {
-      const targetRouteId =
-        activeRoute?.id || nearbyRoutesData.items[0]?.route?.id || 'all';
       await onReportWaiting({
         routeId: targetRouteId,
         stopName: SHARED_POINT_LABEL,
@@ -673,7 +684,7 @@ export default function PassengerApp({
       });
       setWaitingSent(true);
       if (voiceEnabled) {
-        speakText(`Ubicación de espera registrada en ${activeLocationLabel}.`);
+        speakText('Tu punto de espera quedó registrado.');
       }
       if (waitingSentTimerRef.current) clearTimeout(waitingSentTimerRef.current);
       waitingSentTimerRef.current = setTimeout(() => {

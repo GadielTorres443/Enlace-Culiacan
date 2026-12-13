@@ -50,6 +50,8 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100vh;
+  /* Con la barra del navegador a la vista, 100vh es más alto que la pantalla y la app quedaba desplazada */
+  min-height: 100dvh;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: var(--ivory);
   color: var(--ink);
@@ -1795,6 +1797,42 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.lost-sos {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+  font-size: calc(0.8rem * var(--text-scale, 1));
+  line-height: 1.4;
+}
+
+.lost-sos > div {
+  display: flex;
+  gap: 8px;
+}
+
+.lost-sos a {
+  flex: 1;
+  text-decoration: none;
+}
+
+.shift-closed-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.shift-closed-msg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 /* Custom Map Bus Pins + Directional Heading Arrow */
@@ -4691,6 +4729,24 @@ body:not(.high-contrast).shell-dark .mobile-bottom-dock {
   width: 100%;
   border-radius: 0;
   padding-top: calc(8px + env(safe-area-inset-top));
+}
+
+.action-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.action-error button {
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+body[data-app='admin'] .offline-banner.action-error {
+  top: 110px;
 }
 
 body[data-app='admin'] .offline-banner {

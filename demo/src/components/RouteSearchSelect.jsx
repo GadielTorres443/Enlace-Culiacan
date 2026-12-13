@@ -31,6 +31,16 @@ export default function RouteSearchSelect({
     }
   }, [open]);
 
+  // Al abrirse el teclado del teléfono la lista quedaba tapada: el buscador sube al inicio de lo visible
+  useEffect(() => {
+    if (!open) return undefined;
+    const onResize = () => {
+      if (dropdownRef.current?.contains(document.activeElement)) dropdownRef.current.scrollIntoView({ block: 'start' });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [open]);
+
   useEffect(() => {
     const handleOutside = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
@@ -91,7 +101,7 @@ export default function RouteSearchSelect({
             <Search size={14} color="var(--ink-muted)" />
             <input
               type="text"
-              autoFocus
+              autoFocus={!window.matchMedia('(pointer: coarse)').matches}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
@@ -108,6 +118,7 @@ export default function RouteSearchSelect({
                   cursor: 'pointer',
                   padding: 0,
                   display: 'flex',
+                  alignItems: 'center',
                   color: 'var(--ink-muted)',
                 }}
               >

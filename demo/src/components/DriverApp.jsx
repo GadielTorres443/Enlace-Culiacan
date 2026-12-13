@@ -117,7 +117,8 @@ function formatSummaryDuration(totalSec) {
 
 import { kmText } from '../utils/format';
 import { watchPosition, vibrate } from '../utils/platform';
-import { onQueueChange, queueSize } from '../utils/offlineStore';
+import { discardRejectedSos, onQueueChange, queueSize, rejectedSos } from '../utils/offlineStore';
+import RecoverCode, { loadRecovery, saveRecovery } from './RecoverCode';
 
 export default function DriverApp({
   buses,
@@ -127,6 +128,7 @@ export default function DriverApp({
   myDriver,
   onRegisterDriver,
   onRecoverDriver,
+  onConfirmRecovery,
   onUpdateDriverProfile,
   onSetDriverAc,
   onUnlinkDeviceDriver,
@@ -152,7 +154,15 @@ export default function DriverApp({
   const [gpsSourceLabel, setGpsSourceLabel] = useState('GPS');
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [pendingSends, setPendingSends] = useState(queueSize);
-  useEffect(() => onQueueChange(setPendingSends), []);
+  const [lostSos, setLostSos] = useState(rejectedSos);
+  useEffect(
+    () =>
+      onQueueChange((size) => {
+        setPendingSends(size);
+        setLostSos(rejectedSos());
+      }),
+    []
+  );
   const nightMode = settings.darkMode;
   const setNightMode = settings.setDarkMode;
 
@@ -165,7 +175,7 @@ export default function DriverApp({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuPresence = usePresence(menuOpen);
   const [formOverlayMode, setFormOverlayMode] = useState(null); // null | 'register' | 'edit'
-  const [onboardingTab, setOnboardingTab] = useState('register'); // 'register' | 'recover'
+  const [onboardingTab, setOnboardingTab] = useState(() => (loadRecovery() ? 'recover' : 'register')); // 'register' | 'recover'
   const menuRef = useRef(null);
 
   // Registration / Edit form state
@@ -196,6 +206,11 @@ export default function DriverApp({
   const [recoverPhoneLast4, setRecoverPhoneLast4] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [recoverError, setRecoverError] = useState('');
+  const [recovery, setRecoveryState] = useState(loadRecovery); // código pendiente de confirmar
+  const setRecovery = (value) => {
+    saveRecovery(value);
+    setRecoveryState(value);
+  };
 
   // Standby route, direction & end-of-shift summary
   const [standbyRouteId, setStandbyRouteId] = useState(
@@ -205,6 +220,8 @@ export default function DriverApp({
   const [togglingShift, setTogglingShift] = useState(false);
   const [shiftError, setShiftError] = useState('');
   const [shiftSummary, setShiftSummary] = useState(null);
+  const [shiftClosedRemotely, setShiftClosedRemotely] = useState(false);
+  const stoppingRef = useRef(false);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   // Safe timer & callback refs (prevents racing timeouts & GPS watcher teardowns)
@@ -258,6 +275,7 @@ export default function DriverApp({
       if (myDriver?.routeId) setStandbyRouteId(myDriver.routeId);
       if (myDriver?.direction) setDirection(myDriver.direction);
       setShiftSummary(null);
+      setShiftClosedRemotely(false);
       setShiftError('');
       setSosConfirmStep(false);
       setStopConfirmStep(false);
@@ -315,6 +333,20 @@ export default function DriverApp({
 
   const route =
     ROUTES.find((r) => r.id === (currentBus?.routeId || myDriver?.routeId)) || ROUTES[0];
+
+  // El turno se cerró sin que el chofer lo pidiera: el servidor (15 min sin señal) o el Centro de Movilidad
+  const prevShiftRef = useRef({ id: null, status: null });
+  useEffect(() => {
+    const prev = prevShiftRef.current;
+    prevShiftRef.current = { id: myDriver?.id ?? null, status: myDriver?.status ?? null };
+    if (!myDriver || prev.id !== myDriver.id) return;
+    if (myDriver.status === 'active') setShiftClosedRemotely(false);
+    else if (prev.status === 'active' && !stoppingRef.current) {
+      setShiftClosedRemotely(true);
+      playProximityChime();
+      speakText('Atención: su turno se cerró y ya no se transmite su ubicación.', voiceEnabled);
+    }
+  }, [myDriver?.id, myDriver?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live ticking shift clock while actively on route
   useEffect(() => {
@@ -613,6 +645,29 @@ export default function DriverApp({
     }
   };
 
+  const finishRecovery = () => {
+    setRecovery(null);
+    setRecoverIdentifier('');
+    setRecoverPhoneLast4('');
+    setFormOverlayMode(null);
+  };
+
+  const requestRecovery = async (identifier, phoneLast4) => {
+    const res = await onRecoverDriver(identifier, phoneLast4);
+    if (!res?.needsCode) {
+      finishRecovery();
+      return;
+    }
+    setRecovery({
+      identifier,
+      phoneLast4,
+      recoveryId: res.recoveryId,
+      sentTo: res.sentTo,
+      expiresAt: Date.now() + res.expiresInSec * 1000,
+      resendAt: Date.now() + res.resendInSec * 1000,
+    });
+  };
+
   const handleRecoverSubmit = async (e) => {
     e.preventDefault();
     setRecoverError('');
@@ -627,10 +682,7 @@ export default function DriverApp({
     }
     setRecovering(true);
     try {
-      await onRecoverDriver(recoverIdentifier.trim(), recoverPhoneLast4.trim());
-      setRecoverIdentifier('');
-      setRecoverPhoneLast4('');
-      setFormOverlayMode(null);
+      await requestRecovery(recoverIdentifier.trim(), recoverPhoneLast4.trim());
     } catch (err) {
       setRecoverError(err.message || 'No se pudo recuperar el perfil del operador.');
     } finally {
@@ -705,6 +757,7 @@ export default function DriverApp({
     setShiftError('');
     setSosConfirmStep(false);
     setTogglingShift(true);
+    stoppingRef.current = true;
     try {
       const summary = await onStopRoute(myDriver);
       if (summary) setShiftSummary(summary);
@@ -714,6 +767,7 @@ export default function DriverApp({
     } catch (err) {
       showFeedback(err.message || 'Error al finalizar turno', 3000);
     } finally {
+      setTimeout(() => (stoppingRef.current = false), 0);
       setTogglingShift(false);
     }
   };
@@ -832,7 +886,7 @@ export default function DriverApp({
   const behindPos = 18;
 
   // Cooldown-protected quick reports (4s per report type to prevent road-bump duplicates)
-  const sendReport = (key, type, label) => {
+  const sendReport = async (key, type, label) => {
     if (!currentBus || recentReports[key]) return;
     setRecentReports((prev) => ({ ...prev, [key]: true }));
     if (reportTimersRef.current[key]) clearTimeout(reportTimersRef.current[key]);
@@ -841,18 +895,52 @@ export default function DriverApp({
       delete reportTimersRef.current[key];
     }, 4000);
 
-    onDriverAlert({
+    const err = await onDriverAlert({
       busId: currentBus.id,
       unitCode: currentBus.unitCode,
       routeName: currentBus.routeName,
       type,
       label,
     });
-    showFeedback(`Enviado: ${label}`, 2600);
+    // Solo se dice "Enviado" si el servidor lo recibió
+    if (err?.queued) showFeedback(`En cola: ${label}. Se enviará al volver la señal`, 3200);
+    else if (err) showFeedback(err.message || `No se pudo enviar: ${label}`, 3200);
+    else showFeedback(`Enviado: ${label}`, 2600);
     if (voiceEnabled) {
-      speakText(`Aviso enviado al Panel de Administración: ${label}`);
+      speakText(
+        err?.queued
+          ? `Sin señal. El aviso de ${label} quedó en cola.`
+          : err
+          ? `No se pudo enviar el aviso de ${label}.`
+          : `Aviso enviado al Panel de Administración: ${label}`
+      );
     }
   };
+
+  const [rampBusy, setRampBusy] = useState(false);
+  const handleConfirmRamp = async () => {
+    setRampBusy(true);
+    try {
+      await onConfirmRamp(currentBus.id);
+      speakText('Asistencia de rampa confirmada. El pasajero ha sido notificado.', voiceEnabled);
+    } catch (err) {
+      showFeedback(err.message || 'No se pudo confirmar. Intente de nuevo.', 3500);
+    } finally {
+      setRampBusy(false);
+    }
+  };
+
+  // Un SOS que no se pudo entregar se muestra en cualquier pantalla hasta que el chofer lo descarte
+  const lostSosBanner = !demo && lostSos && (
+    <div className="ramp-alert-box lost-sos" role="alert">
+      <strong>Su SOS no llegó al Centro de Movilidad</strong>
+      <span>Este teléfono ya no está autorizado para esa unidad. Si sigue en peligro llame al 911.</span>
+      <div>
+        <a className="btn-terra" href="tel:911">Llamar al 911</a>
+        <button type="button" className="btn-soft" onClick={discardRejectedSos}>Descartar</button>
+      </div>
+    </div>
+  );
 
   const peekSummary = currentBus ? (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -1008,6 +1096,7 @@ export default function DriverApp({
             </div>
           </div>
 
+          {lostSosBanner}
           {/* 2-Tab Switcher: Nuevo registro | Ya estoy registrado (hidden when editing) */}
           {!isEditingProfile && (
             <div className="driver-auth-tabs" role="tablist">
@@ -1039,7 +1128,17 @@ export default function DriverApp({
           )}
 
           {/* RECOVER EXISTING PROFILE FORM */}
-          {!isEditingProfile && onboardingTab === 'recover' ? (
+          {!isEditingProfile && onboardingTab === 'recover' && recovery && !demo ? (
+            <RecoverCode
+              recovery={recovery}
+              onConfirm={async (code) => {
+                await onConfirmRecovery(recovery.recoveryId, code);
+                finishRecovery();
+              }}
+              onResend={() => requestRecovery(recovery.identifier, recovery.phoneLast4)}
+              onBack={() => setRecovery(null)}
+            />
+          ) : !isEditingProfile && onboardingTab === 'recover' ? (
             <form className="driver-form" onSubmit={handleRecoverSubmit} {...formErrors.formProps}>
               <div
                 style={{
@@ -1417,6 +1516,17 @@ export default function DriverApp({
           </div>
 
           <div className="driver-standby-body">
+            {lostSosBanner}
+            {shiftClosedRemotely && (
+              <div className="form-error-msg shift-closed-msg" role="alert">
+                <span>
+                  <strong>Su turno se cerró.</strong> Pasaron más de 15 minutos sin señal o lo cerró el Centro de Movilidad. Inicie la ruta para volver a transmitir.
+                </span>
+                <button type="button" onClick={() => setShiftClosedRemotely(false)} aria-label="Cerrar aviso">
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {/* End-of-Shift Summary Banner */}
             {shiftSummary && (
               <div className="shift-summary-card" role="status">
@@ -1703,12 +1813,8 @@ export default function DriverApp({
                   type="button"
                   className="btn-access"
                   style={{ padding: '9px 12px', fontSize: 'calc(0.8rem * var(--text-scale, 1))' }}
-                  onClick={() => {
-                    onConfirmRamp(currentBus.id);
-                    if (voiceEnabled) {
-                      speakText('Asistencia de rampa confirmada. El pasajero ha sido notificado.');
-                    }
-                  }}
+                  disabled={rampBusy}
+                  onClick={handleConfirmRamp}
                 >
                   <CheckCircle2 size={16} /> Confirmar asistencia al pasajero
                 </button>
@@ -1823,10 +1929,11 @@ export default function DriverApp({
             </div>
 
             {/* One-Tap Cockpit Reports (Cooldown-Protected) + Priority SOS */}
+            {lostSosBanner}
             <div className="cockpit-reports">
               {/* El aviso ocupa el lugar del título: nada se mueve al aparecer */}
               <div
-                className={`cockpit-title${lastFeedback ? (/^(Sin|Se perdió|Error|No |Fuera)/.test(lastFeedback) ? ' warn' : ' ok') : ''}`}
+                className={`cockpit-title${lastFeedback ? (/^(Sin|Se perdió|Error|No |Fuera|En cola)/.test(lastFeedback) ? ' warn' : ' ok') : ''}`}
                 role="status"
               >
                 {lastFeedback || 'Reporte rápido (1 toque)'}
