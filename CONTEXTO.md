@@ -65,10 +65,16 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 | `backend/migrations/` | `0001` esquema base · `0002` registro verificado y aire · `0003` desvíos |
 | `backend/tests/` | Pruebas (`npm test`, sobre un PostgreSQL desechable): API, aprobación, aire, desvíos, registro, reportes, respaldo y auditoría |
 | `demo/src/` | Frontend: `App.jsx`, `components/`, `utils/`, `data/` (47 rutas oficiales), `hooks/` |
-| `scripts/` | PostgreSQL local de desarrollo |
+| `scripts/` | PostgreSQL local de desarrollo; datos de calles (`calles-preparar`, `calles-comparar`, `osm-cobertura`) |
 | `auditoria/` | Informe de errores (corregidos y pendientes) |
 | `Dockerfile` · `docker-compose.yml` · `.env.example` · `INSTALACION.md` | Despliegue |
 | `PROPUESTA.md` y PDFs | Propuesta institucional y resumen ejecutivo |
+
+### 12 de diciembre · Datos de calles y motor propio (preparado, apagado por defecto)
+- Informe [auditoria/CALLES_Culiacan.md](auditoria/CALLES_Culiacan.md): la base de calles será OpenStreetMap; INEGI sirve para contrastar; no se encontraron calles publicadas por el IMPLAN (pendiente pedirlas).
+- `backend/ruteo.mjs` unifica el ruteo (trazo, desvíos, caminatas) con dos motores: `publico` (por defecto) y `valhalla` (propio, `ROUTING_ENGINE=valhalla`), con respaldo al servicio público. Con Valhalla el tramo cerrado se bloquea en la petición.
+- `docker-compose.yml` ahora tiene el servicio opcional `valhalla` (perfil `calles`); scripts `npm run calles:preparar` (descarga y recorta Culiacán), `calles:comparar` y `scripts/osm-cobertura.mjs`. Instrucciones en [INSTALACION.md](INSTALACION.md).
+- **Estado:** el motor propio no se ha levantado nunca (Docker no está instalado en la PC de desarrollo); la lógica se probó con un Valhalla simulado. Falta probarlo con el real y comparar antes de activarlo.
 
 ## Cómo correrlo
 
@@ -76,7 +82,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 npm run setup        # una sola vez: dependencias y compilación
 npm run bd:local     # PostgreSQL local (en otra terminal), o define DATABASE_URL
 npm start            # http://localhost:4000
-npm test             # 58 pruebas
+npm test             # 66 pruebas
 npm --prefix demo run build
 ```
 

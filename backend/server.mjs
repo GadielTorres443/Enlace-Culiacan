@@ -30,6 +30,7 @@ import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'demo', 'dist');
 import './env.mjs';
+import { ruteo } from './ruteo.mjs';
 const PORT = Number(process.env.PORT) || 4000;
 
 const MIME_TYPES = {
@@ -247,59 +248,39 @@ async function computeWalkingLeg(fromCoords, toCoords) {
   }
 
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3200);
-    // Use FOSSGIS OSM pedestrian router (true foot profile: sidewalks, crosswalks, footbridges, two-way walking)
-    const osrmUrl =
-      `https://routing.openstreetmap.de/routed-foot/route/v1/foot/` +
-      `${lng1.toFixed(5)},${lat1.toFixed(5)};${lng2.toFixed(5)},${lat2.toFixed(5)}` +
-      `?overview=full&geometries=geojson&steps=true`;
-    const res = await fetch(osrmUrl, {
-      headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' },
-      signal: ctrl.signal,
+    // Perfil peatonal real (banquetas, cruces, puentes peatonales, doble sentido)
+    const [route] = await ruteo.rutear({
+      perfil: 'foot',
+      puntos: [[lat1, lng1], [lat2, lng2]],
+      pasos: true,
+      directo: true,
+      timeoutMs: 3200,
     });
-    clearTimeout(timer);
-    if (res.ok) {
-      const json = await res.json();
-      const route = json?.routes?.[0];
-      const rawCoords = route?.geometry?.coordinates;
-      const rawDistance = Math.max(1, Math.round(Number(route?.distance) || fallbackMeters));
-      // Sanity check against extreme detours
-      if (
-        Array.isArray(rawCoords) &&
-        rawCoords.length >= 2 &&
-        rawDistance <= Math.max(400, fallbackMeters * 3.2)
-      ) {
-        const coords = rawCoords.map(([ln, lt]) => [
-          Number(lt.toFixed(5)),
-          Number(ln.toFixed(5)),
-        ]);
-        const distanceMeters = rawDistance;
-        const durationMinutes =
-          distanceMeters <= 15
-            ? 0
-            : Math.max(1, Math.round((distanceMeters / 1000 / 4.5) * 60));
-        const streetNames = [];
-        for (const leg of route.legs || []) {
-          for (const st of leg.steps || []) {
-            const nm = String(st?.name || '').trim();
-            if (nm && !streetNames.includes(nm)) streetNames.push(nm);
-          }
-        }
-        const data = {
-          coords,
-          distanceMeters,
-          durationMinutes,
-          streetSummary: streetNames.slice(0, 2).join(' y '),
-          isRealStreet: true,
-        };
-        if (walkCache.size > 400) {
-          const firstKey = walkCache.keys().next().value;
-          if (firstKey) walkCache.delete(firstKey);
-        }
-        walkCache.set(key, { ts: Date.now(), data });
-        return data;
+    const rawCoords = route?.coords;
+    const rawDistance = Math.max(1, Math.round(Number(route?.dist) || fallbackMeters));
+    // Sanity check against extreme detours
+    if (
+      Array.isArray(rawCoords) &&
+      rawCoords.length >= 2 &&
+      rawDistance <= Math.max(400, fallbackMeters * 3.2)
+    ) {
+      const coords = rawCoords.map(([lt, ln]) => [Number(lt.toFixed(5)), Number(ln.toFixed(5))]);
+      const distanceMeters = rawDistance;
+      const durationMinutes =
+        distanceMeters <= 15 ? 0 : Math.max(1, Math.round((distanceMeters / 1000 / 4.5) * 60));
+      const data = {
+        coords,
+        distanceMeters,
+        durationMinutes,
+        streetSummary: route.calles.slice(0, 2).join(' y '),
+        isRealStreet: true,
+      };
+      if (walkCache.size > 400) {
+        const firstKey = walkCache.keys().next().value;
+        if (firstKey) walkCache.delete(firstKey);
       }
+      walkCache.set(key, { ts: Date.now(), data });
+      return data;
     }
   } catch {
     // Graceful fallback to straight connector
@@ -1127,57 +1108,31 @@ function detourOverlapKm(path, closed) {
   return total;
 }
 
-// El servicio público de calles bloquea a quien le manda ráfagas: una sola petición a la vez y espaciadas
-const OSRM_GAP_MS = 1100;
-const OSRM_TIMEOUT_MS = 5000;
-const OSRM_MAX_QUEUE = 20;
-let osrmQueue = Promise.resolve();
-let osrmPending = 0;
-let osrmLastMs = 0;
-function queuedOsrmFetch(url) {
-  if (osrmPending >= OSRM_MAX_QUEUE) return Promise.reject(new Error('Servicio de calles saturado'));
-  osrmPending++;
-  const run = osrmQueue.then(async () => {
-    const wait = osrmLastMs + OSRM_GAP_MS - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    osrmLastMs = Date.now();
-    const r = await fetch(url, {
-      headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' },
-      signal: AbortSignal.timeout(OSRM_TIMEOUT_MS),
-    });
-    if (!r.ok) throw new Error(`Servicio de calles: ${r.status}`);
-    return r.json();
-  });
-  osrmQueue = run.catch(() => {}).finally(() => osrmPending--);
-  return run;
-}
-
 // Caché de trayectos ya calculados (mover un punto del desvío solo recalcula los tramos que cambian)
 const LEG_CACHE = new Map();
 const LEG_CACHE_MAX = 400;
 const LEG_CACHE_TTL_MS = 15 * 60 * 1000;
-const osrmKey = (points, profile) =>
-  `${profile}|${points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';')}`;
-function cachedOsrm(points, profile) {
-  const hit = LEG_CACHE.get(osrmKey(points, profile));
+// `avoid` (tramo cerrado) solo se bloquea en la petición si el motor lo permite (Valhalla); en el servicio público se ignora
+const avoidTag = (avoid) =>
+  avoid && avoid.length >= 2 && ruteo.soportaEvitar
+    ? crypto.createHash('sha1').update(avoid.map(([a, b]) => `${a.toFixed(5)},${b.toFixed(5)}`).join(';')).digest('hex').slice(0, 12)
+    : '';
+const osrmKey = (points, profile, avoid) =>
+  `${profile}|${points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';')}|${avoidTag(avoid)}`;
+function cachedOsrm(points, profile, avoid) {
+  const hit = LEG_CACHE.get(osrmKey(points, profile, avoid));
   return hit && hit.exp > Date.now() ? hit.cands : null;
 }
 
 // Trayectos por calles que pasan por los puntos (con 2 puntos, hasta 3 alternativas). null si el servicio no responde.
-async function osrmCandidates(points, profile) {
-  const hit = cachedOsrm(points, profile);
+async function osrmCandidates(points, profile, avoid) {
+  const hit = cachedOsrm(points, profile, avoid);
   if (hit) return hit;
   try {
-    const key = osrmKey(points, profile);
-    const json = await queuedOsrmFetch(
-      `https://routing.openstreetmap.de/${profile === 'foot' ? 'routed-foot' : 'routed-car'}/route/v1/driving/${key.split('|')[1]}` +
-        `?overview=full&geometries=geojson&continue_straight=false${points.length === 2 ? '&alternatives=3' : ''}`
-    );
-    const cands = (json?.routes || [])
-      .map((rt) => ({
-        coords: sanitizeCoordList((rt?.geometry?.coordinates || []).map(([ln, lt]) => [lt, ln]), 1500),
-        dist: Number(rt?.distance) || Infinity,
-      }))
+    const key = osrmKey(points, profile, avoid);
+    const rutas = await ruteo.rutear({ perfil: profile, puntos: points, alternativas: points.length === 2, evitar: avoid });
+    const cands = rutas
+      .map((rt) => ({ coords: sanitizeCoordList(rt.coords, 1500), dist: rt.dist }))
       .filter((c) => c.coords.length >= 2);
     if (!cands.length) return null;
     LEG_CACHE.set(key, { cands, exp: Date.now() + LEG_CACHE_TTL_MS });
@@ -1202,15 +1157,15 @@ async function snapAvoidingClosed(points, avoid, profile) {
     };
   };
   const legPoints = points.slice(0, -1).map((p, i) => [p, points[i + 1]]);
-  if (legPoints.filter((l) => !cachedOsrm(l, profile)).length > 1) {
-    const whole = await osrmCandidates(points, profile);
+  if (legPoints.filter((l) => !cachedOsrm(l, profile, avoid)).length > 1) {
+    const whole = await osrmCandidates(points, profile, avoid);
     if (!whole) return null;
     const out = result(whole[0].coords);
     if (out.avoidsClosed) return out;
   }
   const full = [];
   for (const leg of legPoints) {
-    const legCands = await osrmCandidates(leg, profile);
+    const legCands = await osrmCandidates(leg, profile, avoid);
     if (!legCands) return null;
     const cands = legCands
       .map((c) => ({ ...c, overlap: detourOverlapKm(c.coords, avoid) }))
@@ -1282,7 +1237,7 @@ async function suggestDetourPaths(closed, profile) {
   let answered = false;
   // De una en una y solo las necesarias: se detiene al juntar 3 o si el servicio deja de responder
   for (const pts of jobs) {
-    const cands = await osrmCandidates(pts, profile);
+    const cands = await osrmCandidates(pts, profile, closed);
     if (!cands) break;
     answered = true;
     for (const cand of cands) {
@@ -1503,6 +1458,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         sseClients: sseClients.size,
+        routing: { engine: ruteo.estado.motor, fallbackUses: ruteo.estado.usoRespaldo },
         counts: { drivers, activeDrivers, stops, alerts, historyPoints, routeOverrides },
       });
     }
@@ -3200,6 +3156,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Enlace Culiacán API corriendo en http://localhost:${PORT}`);
   console.log(`Base de datos: ${describeConnection()}`);
+  console.log(`Ruteo por calles: ${ruteo.config.motor === 'valhalla' ? `motor propio (${ruteo.config.url})` : 'servicio público'}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

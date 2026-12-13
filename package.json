@@ -14,7 +14,9 @@
     "test": "node --no-warnings backend/tests/run.mjs",
     "bd:local": "node --no-warnings scripts/bd-local.mjs",
     "restore": "node --no-warnings backend/restaurar.mjs",
-    "migrar:sqlite": "node --no-warnings backend/migrar-sqlite.mjs"
+    "migrar:sqlite": "node --no-warnings backend/migrar-sqlite.mjs",
+    "calles:preparar": "node --no-warnings scripts/calles-preparar.mjs",
+    "calles:comparar": "node --no-warnings scripts/calles-comparar.mjs"
   },
   "dependencies": {
     "nodemailer": "^10.6.6",

@@ -37,6 +37,13 @@ Copia `.env.example` como `.env` y ajusta lo necesario. Todas las variables son 
 | `LICENCIA_API_URL` `LICENCIA_API_KEY` `INE_API_URL` `INE_API_KEY` | vacío | Servicios reales de gobierno para el modo `http`. El contrato de respuesta (`{status:'verified'\|'not_found'}`) se ajusta en `backend/registro/verificacion.mjs`. |
 | `VERIFY_ON_UNAVAILABLE` | `pending` | Si el servicio de gobierno no responde: `pending` (queda pendiente para el administrador) o `block`. |
 | `VERIFY_TIMEOUT_MS` | `8000` | Tiempo máximo de espera al servicio de gobierno. |
+| `ROUTING_ENGINE` | `publico` | Ruteo por calles: `publico` (servicio gratuito de FOSSGIS) o `valhalla` (motor propio, ver abajo). |
+| `ROUTING_URL` | `http://localhost:8002` | Dirección del motor propio. En Docker Compose la app usa `http://valhalla:8002` (`ROUTING_URL_DOCKER`). |
+| `ROUTING_CAR_COSTING` | `auto` | Perfil de los trayectos en vehículo: `auto` o `bus`. Las caminatas son siempre peatonales. |
+| `ROUTING_FALLBACK` | `1` | Si el motor propio no responde, usa el servicio público; `0` lo desactiva. |
+| `ROUTING_TIMEOUT_MS` | `5000` | Espera máxima por trayecto. |
+| `ROUTING_CLOSURE_WIDTH_M` `ROUTING_CLOSURE_TRIM_M` `ROUTING_EXCLUDE_MAX_PERIMETER_M` | `14` `25` `9500` | Cómo se bloquea el tramo cerrado en el motor propio (ancho, extremos que se dejan libres, perímetro máximo que acepta Valhalla). |
+| `CALLES_DIR` `CALLES_BBOX` `VALHALLA_PORT` | `data/calles` · área de Culiacán · `8002` | Datos y puerto del motor propio (ver `npm run calles:preparar`). |
 | `TRUST_PROXY` | vacío | `1` si hay proxy inverso (nginx, Caddy, Cloudflare). |
 | `CORS_ORIGIN` | automático | Solo si el frontend se sirve desde otro dominio. |
 | `VITE_API_BASE` / `VITE_API_PROXY` | vacío / `http://localhost:4000` | Solo apps empaquetadas / desarrollo de Vite. |
@@ -51,6 +58,17 @@ npm start            # http://localhost:4000/  (Windows: backend\iniciar.bat, qu
 Las migraciones de esquema (`backend/migrations/*.sql`) se aplican solas al arrancar y quedan registradas en `schema_migrations`.
 
 Para dejarlo como servicio usa systemd, pm2 o el Programador de tareas. Para internet usa un proxy inverso con HTTPS y `TRUST_PROXY=1`; el túnel `cloudflared ... trycloudflare.com` es solo para demostraciones.
+
+## Motor de calles propio (opcional)
+Por defecto el trazo de rutas, los desvíos y las caminatas usan el servicio público gratuito de FOSSGIS: lento, con cola de una petición por segundo y sin poder bloquear calles. El motor propio (**Valhalla** con datos de OpenStreetMap) elimina la cola, permite **bloquear el tramo cerrado** en cada petición y usar el perfil de autobús. No cambia nada hasta que se active con `ROUTING_ENGINE=valhalla`; el servicio público queda como respaldo (`ROUTING_FALLBACK`).
+
+Requisitos: Docker (con Compose) y ~2 GB de RAM libres; ~1 GB de disco para el extracto y los tiles. En Windows: Docker Desktop (en PowerShell como administrador: `wsl --install --no-distribution` y `winget install -e --id Docker.DockerDesktop`, luego reiniciar y abrir Docker Desktop una vez).
+1. `npm run calles:preparar` descarga el extracto de México de Geofabrik (≈650 MB, una vez), lo recorta al área de Culiacán (`CALLES_BBOX`) con osmium (instalado o vía Docker) y deja `data/calles/culiacan.osm.pbf`.
+2. `docker compose --profile calles up -d valhalla` (o `npm run calles:preparar -- --iniciar`). La primera vez construye los tiles (minutos); revisa `docker compose logs -f valhalla`. Está en el puerto local 8002.
+3. `npm run calles:comparar` compara el motor con el servicio público sobre trayectos reales de las 47 rutas y guarda `auditoria/calles-comparacion.json`. `node scripts/osm-cobertura.mjs` mide la cobertura de OSM (nombres, sentidos).
+4. Para activarlo: `ROUTING_ENGINE=valhalla` en `.env` y reiniciar el servidor. `GET /api/health` muestra el motor activo y cuántas veces se usó el respaldo. Para volver atrás, quita la variable.
+
+**Migrar a otro equipo:** copia el proyecto, `npm run setup`, `npm run calles:preparar` y levanta el perfil `calles`; no hay rutas fijas (todo sale de variables). **Actualizar datos de OSM:** `npm run calles:preparar -- --actualizar --iniciar` (reconstruye los tiles). Los datos son © colaboradores de OpenStreetMap (ODbL). Valhalla rechaza en una petición más de 10 000 m de perímetro de bloqueo; un cierre muy largo no se bloquea en el motor y se valida por solape como antes. Si un tramo cerrado bloquea también las calles que lo cruzan en el interior del cierre, es intencional (es conservador).
 
 ## Pruebas
 `npm test` levanta un PostgreSQL desechable (puerto 55432) y borra sus bases al terminar; con `TEST_DATABASE_URL` usa un servidor existente.

@@ -54,7 +54,7 @@ npm start                          # sirve frontend + API en http://localhost:40
 | **Iconografía** | Lucide React | Íconos vectoriales accesibles. |
 | **Backend** | Node.js (`node:http`, `node:zlib`, `node:crypto`) + `pg` y `nodemailer` | Sirve API REST, SSE en tiempo real y el frontend compilado (`demo/dist`). |
 | **Base de datos** | PostgreSQL (externa a la app, `DATABASE_URL`) | Migraciones SQL versionadas en `backend/migrations/`, aplicadas al arrancar. |
-| **Servicios externos** | FOSSGIS OSM (`routed-foot`, `routed-car`), Photon y Nominatim | Caminata peatonal real, ajuste de trazos a calles y geocodificación acotada a Culiacán. |
+| **Servicios externos** | FOSSGIS OSM (`routed-foot`, `routed-car`; sustituible por un motor Valhalla propio, ver `INSTALACION.md`), Photon y Nominatim | Caminata peatonal real, ajuste de trazos a calles y geocodificación acotada a Culiacán. |
 | **PWA / Offline** | Service Worker (`sw.js`) + `manifest.webmanifest` | Instalable en móvil; caché de recursos, fuentes y hasta **450 mosaicos** de mapa. |
 
 ---
@@ -167,7 +167,8 @@ flowchart LR
 - Llega a **cualquier punto del área metropolitana** (radio ≤ 35 km del centro).
 - **Origen y destino:** origen por defecto en el GPS real (editable) e intercambio con `⇅`; catálogo offline de **48 lugares clave**, todas las paradas de las 47 rutas y las paradas oficiales; búsqueda en línea acotada a Culiacán (`GET /api/geocode`); botón **Mapa** para elegir el destino tocando; **destinos recientes** (últimos 5).
 - **Motor `planTripOptions`:** rutas **directas**, con **1** y con **2 transbordos** sobre un grafo de cruces reales (transbordos ≤ 220 m). Avisa cuando conviene caminar (< 300 m) o el destino queda fuera de Culiacán. Prioriza unidades activas y, con **Solo ♿**, las accesibles.
-- **Caminatas reales (`POST /api/trip-details`):** trazadas sobre banquetas con FOSSGIS `routed-foot`, con nombres reales de calles y esquinas.
+- **Ruteo por calles (`backend/ruteo.mjs`):** un solo punto de entrada (`ruteo.rutear`) con motor `publico` (FOSSGIS, con cola) o `valhalla` (propio, con bloqueo del tramo cerrado por petición); se elige con `ROUTING_ENGINE`.
+- **Caminatas reales (`POST /api/trip-details`):** trazadas sobre banquetas con el perfil peatonal del motor de calles, con nombres reales de calles y esquinas.
 - **Guía paso a paso:** cada paso es clickeable y enfoca el mapa; se dibujan tramos a pie (azul inicial, ámbar transbordo, verde final), tramos en camión con el color de la ruta y pines `A`, `S`, `⇄`, `B`, `★`.
 - **«Avísame antes de bajar»:** vigila por GPS cada transbordo y la parada final (≤ 350 m) con timbre, vibración y voz.
 - **Botón de bocina:** narra el itinerario completo o el tiempo de llegada de la unidad.

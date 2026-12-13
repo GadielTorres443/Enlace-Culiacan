@@ -25,10 +25,26 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://enlace:${POSTGRES_PASSWORD:-enlace_local}@db:5432/enlace_culiacan}
       BACKUP_DIR: /data/respaldos
+      # Motor de calles propio (opcional): ROUTING_ENGINE=valhalla en .env y levantar con --profile calles
+      ROUTING_URL: ${ROUTING_URL_DOCKER:-http://valhalla:8002}
     volumes: ["enlace-data:/data"]
     depends_on:
       db: { condition: service_healthy, required: false }
     restart: unless-stopped
+  # Motor de calles propio (Valhalla). Es opcional y no arranca por defecto:
+  #   npm run calles:preparar          (descarga y recorta Culiacán a CALLES_DIR)
+  #   docker compose --profile calles up -d valhalla
+  # y en .env:  ROUTING_ENGINE=valhalla
+  valhalla:
+    profiles: ["calles"]
+    image: ${VALHALLA_IMAGE:-ghcr.io/gis-ops/docker-valhalla/valhalla:latest}
+    restart: unless-stopped
+    ports: ["127.0.0.1:${VALHALLA_PORT:-8002}:8002"]
+    environment:
+      serve_tiles: "True"
+      force_rebuild: ${CALLES_REBUILD:-False}
+      server_threads: ${VALHALLA_THREADS:-2}
+    volumes: ["${CALLES_DIR:-./data/calles}:/custom_files"]
 volumes:
   enlace-data:
   enlace-pg:
