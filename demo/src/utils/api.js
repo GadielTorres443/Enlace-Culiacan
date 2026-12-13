@@ -461,6 +461,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  suggestRouteDetour: (payload, signal) =>
+    apiRequest('/api/detours/suggest', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    }),
   updateRouteDetour: (id, payload) =>
     apiRequest(`/api/detours/${id}`, {
       method: 'PATCH',

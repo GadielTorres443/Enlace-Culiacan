@@ -5510,7 +5510,83 @@ body[data-app='admin'] .layout-mobile .offline-banner,
 .detour-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .detour-dates .form-field { min-width: 0; }
 .detour-dates .form-field input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.detour-stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.detour-stepper li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: var(--white);
+  border: 1px solid var(--glass-border);
+  font-size: calc(0.68rem * var(--text-scale, 1));
+  font-weight: 800;
+  color: var(--ink-muted);
+  line-height: 1.15;
+}
+.detour-stepper li .detour-step-num { width: 18px; height: 18px; font-size: calc(0.66rem * var(--text-scale, 1)); background: var(--ink-muted); }
+.detour-stepper li.current { color: var(--ink); border-color: var(--terra-800); }
+.detour-stepper li.current .detour-step-num { background: var(--terra-800); }
+.detour-stepper li.done { color: var(--ink); }
+.detour-stepper li.done .detour-step-num { background: #15803d; }
+.detour-suggest-btn { width: 100%; padding: 10px 14px; justify-content: center; }
+.detour-suggest-btn:disabled { opacity: 0.8; cursor: progress; }
+.detour-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  animation: fc-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.detour-props { display: flex; flex-direction: column; gap: 6px; animation: fc-menu-in var(--menu-dur) var(--menu-ease) backwards; }
+.detour-prop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--white);
+  border: 1.5px solid var(--glass-border);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: calc(0.76rem * var(--text-scale, 1));
+}
+.detour-prop span { color: var(--ink-muted); font-weight: 600; }
+.detour-prop.selected { border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.18); }
+.detour-props-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.detour-point-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.detour-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.detour-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--white);
+  color: var(--ink-soft);
+  font-size: calc(0.7rem * var(--text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+.detour-edit { display: flex; flex-direction: column; gap: 8px; }
+.detour-edit-hint { font-size: calc(0.7rem * var(--text-scale, 1)); color: var(--ink-muted); }
 .gov-remap-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .detour-step { transition: none; }
+  .detour-spinner { animation: none; border-right-color: currentColor; opacity: 0.6; }
+}
+
+/* Al tocar una línea del mapa el navegador dibujaba un recuadro de foco alrededor de toda la ruta */
+path.leaflet-interactive:focus {
+  outline: none;
 }

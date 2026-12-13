@@ -1127,48 +1127,192 @@ function detourOverlapKm(path, closed) {
   return total;
 }
 
-// Ruta por calles tramo a tramo, eligiendo entre las alternativas la que no pasa por el tramo cerrado
-async function snapAvoidingClosed(points, avoid, profile) {
-  const host = profile === 'foot' ? 'routed-foot' : 'routed-car';
-  const full = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const [a, b] = [points[i], points[i + 1]];
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4000);
-    let json;
-    try {
-      const url =
-        `https://routing.openstreetmap.de/${host}/route/v1/driving/${a[1].toFixed(5)},${a[0].toFixed(5)};${b[1].toFixed(5)},${b[0].toFixed(5)}` +
-        '?overview=full&geometries=geojson&alternatives=3&continue_straight=false';
-      const r = await fetch(url, { headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' }, signal: ctrl.signal });
-      if (!r.ok) return null;
-      json = await r.json();
-    } finally {
-      clearTimeout(timer);
-    }
+// El servicio público de calles bloquea a quien le manda ráfagas: una sola petición a la vez y espaciadas
+const OSRM_GAP_MS = 1100;
+const OSRM_TIMEOUT_MS = 5000;
+const OSRM_MAX_QUEUE = 20;
+let osrmQueue = Promise.resolve();
+let osrmPending = 0;
+let osrmLastMs = 0;
+function queuedOsrmFetch(url) {
+  if (osrmPending >= OSRM_MAX_QUEUE) return Promise.reject(new Error('Servicio de calles saturado'));
+  osrmPending++;
+  const run = osrmQueue.then(async () => {
+    const wait = osrmLastMs + OSRM_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    osrmLastMs = Date.now();
+    const r = await fetch(url, {
+      headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' },
+      signal: AbortSignal.timeout(OSRM_TIMEOUT_MS),
+    });
+    if (!r.ok) throw new Error(`Servicio de calles: ${r.status}`);
+    return r.json();
+  });
+  osrmQueue = run.catch(() => {}).finally(() => osrmPending--);
+  return run;
+}
+
+// Caché de trayectos ya calculados (mover un punto del desvío solo recalcula los tramos que cambian)
+const LEG_CACHE = new Map();
+const LEG_CACHE_MAX = 400;
+const LEG_CACHE_TTL_MS = 15 * 60 * 1000;
+const osrmKey = (points, profile) =>
+  `${profile}|${points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';')}`;
+function cachedOsrm(points, profile) {
+  const hit = LEG_CACHE.get(osrmKey(points, profile));
+  return hit && hit.exp > Date.now() ? hit.cands : null;
+}
+
+// Trayectos por calles que pasan por los puntos (con 2 puntos, hasta 3 alternativas). null si el servicio no responde.
+async function osrmCandidates(points, profile) {
+  const hit = cachedOsrm(points, profile);
+  if (hit) return hit;
+  try {
+    const key = osrmKey(points, profile);
+    const json = await queuedOsrmFetch(
+      `https://routing.openstreetmap.de/${profile === 'foot' ? 'routed-foot' : 'routed-car'}/route/v1/driving/${key.split('|')[1]}` +
+        `?overview=full&geometries=geojson&continue_straight=false${points.length === 2 ? '&alternatives=3' : ''}`
+    );
     const cands = (json?.routes || [])
-      .map((rt) => {
-        const coords = sanitizeCoordList((rt?.geometry?.coordinates || []).map(([ln, lt]) => [lt, ln]), 1500);
-        return { coords, dist: Number(rt?.distance) || Infinity, overlap: detourOverlapKm(coords, avoid) };
-      })
+      .map((rt) => ({
+        coords: sanitizeCoordList((rt?.geometry?.coordinates || []).map(([ln, lt]) => [lt, ln]), 1500),
+        dist: Number(rt?.distance) || Infinity,
+      }))
       .filter((c) => c.coords.length >= 2);
     if (!cands.length) return null;
-    cands.sort((x, y) => {
-      const xBad = x.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
-      const yBad = y.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
-      if (xBad !== yBad) return xBad - yBad;
-      return xBad ? x.overlap - y.overlap : x.dist - y.dist;
-    });
+    LEG_CACHE.set(key, { cands, exp: Date.now() + LEG_CACHE_TTL_MS });
+    while (LEG_CACHE.size > LEG_CACHE_MAX) LEG_CACHE.delete(LEG_CACHE.keys().next().value);
+    return cands;
+  } catch {
+    return null;
+  }
+}
+
+// Ruta por calles que no pasa por el tramo cerrado. Primero se pide el trayecto completo en una sola petición;
+// solo si recorre el cierre se busca, tramo a tramo, la alternativa que lo evita.
+async function snapAvoidingClosed(points, avoid, profile) {
+  const result = (coords) => {
+    const overlapKm = detourOverlapKm(coords, avoid);
+    return {
+      coords,
+      distanceKm: computePolylineLengthKm(coords),
+      snapped: true,
+      overlapKm: Number(overlapKm.toFixed(3)),
+      avoidsClosed: overlapKm <= DETOUR_MAX_OVERLAP_KM,
+    };
+  };
+  const legPoints = points.slice(0, -1).map((p, i) => [p, points[i + 1]]);
+  if (legPoints.filter((l) => !cachedOsrm(l, profile)).length > 1) {
+    const whole = await osrmCandidates(points, profile);
+    if (!whole) return null;
+    const out = result(whole[0].coords);
+    if (out.avoidsClosed) return out;
+  }
+  const full = [];
+  for (const leg of legPoints) {
+    const legCands = await osrmCandidates(leg, profile);
+    if (!legCands) return null;
+    const cands = legCands
+      .map((c) => ({ ...c, overlap: detourOverlapKm(c.coords, avoid) }))
+      .sort((x, y) => {
+        const xBad = x.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
+        const yBad = y.overlap > DETOUR_MAX_OVERLAP_KM ? 1 : 0;
+        if (xBad !== yBad) return xBad - yBad;
+        return xBad ? x.overlap - y.overlap : x.dist - y.dist;
+      });
     full.push(...(full.length ? cands[0].coords.slice(1) : cands[0].coords));
   }
-  const overlapKm = detourOverlapKm(full, avoid);
-  return {
-    coords: full,
-    distanceKm: computePolylineLengthKm(full),
-    snapped: true,
-    overlapKm: Number(overlapKm.toFixed(3)),
-    avoidsClosed: overlapKm <= DETOUR_MAX_OVERLAP_KM,
-  };
+  return result(full);
+}
+
+// Quita las entradas y salidas por la misma calle (ir a un punto y regresar por donde se vino)
+function trimBacktracks(path) {
+  const out = [];
+  for (const pt of path) {
+    if (out.length && getDistanceKm(out[out.length - 1], pt) <= 0.002) continue;
+    if (out.length >= 2 && getDistanceKm(out[out.length - 2], pt) <= 0.003) out.pop();
+    else out.push(pt);
+  }
+  return out;
+}
+
+function pointAtFraction(path, fraction) {
+  const total = computePolylineLengthKm(path);
+  let target = total * fraction;
+  for (let i = 0; i < path.length - 1; i++) {
+    const seg = getDistanceKm(path[i], path[i + 1]);
+    if (target <= seg || i === path.length - 2) {
+      const t = seg > 0 ? Math.min(1, target / seg) : 0;
+      return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t];
+    }
+    target -= seg;
+  }
+  return path[0];
+}
+
+// Propone hasta 3 desvíos por calles que rodean el tramo cerrado y vuelven a la ruta en su extremo final
+async function suggestDetourPaths(closed, profile) {
+  const start = closed[0];
+  const end = closed[closed.length - 1];
+  const closedKm = computePolylineLengthKm(closed);
+  const chordKm = getDistanceKm(start, end);
+  const mid = pointAtFraction(closed, 0.5);
+  const kmLat = 111.32;
+  const kmLng = 111.32 * Math.cos((mid[0] * Math.PI) / 180);
+  let dx = (end[1] - start[1]) * kmLng;
+  let dy = (end[0] - start[0]) * kmLat;
+  let len = Math.hypot(dx, dy);
+  if (len < 0.03) {
+    dx = (closed[1][1] - closed[0][1]) * kmLng;
+    dy = (closed[1][0] - closed[0][0]) * kmLat;
+    len = Math.hypot(dx, dy) || 1;
+  }
+  const px = -dy / len;
+  const py = dx / len;
+  const shift = (pt, km) => [pt[0] + (km * py) / kmLat, pt[1] + (km * px) / kmLng];
+  // Directo; por las calles paralelas de cada lado (salir en A, seguir en paralelo y volver en B); y un rodeo más amplio
+  const jobs = [[start, end]];
+  for (const off of [0.15, 0.35]) {
+    for (const km of [off, -off]) jobs.push([start, shift(start, km), shift(end, km), end]);
+  }
+  const wide = Math.max(0.5, chordKm * 0.5);
+  for (const km of [wide, -wide]) jobs.push([start, shift(mid, km), end]);
+  const maxKm = Math.max(closedKm, chordKm) * 4 + 2.5;
+  const found = [];
+  let answered = false;
+  // De una en una y solo las necesarias: se detiene al juntar 3 o si el servicio deja de responder
+  for (const pts of jobs) {
+    const cands = await osrmCandidates(pts, profile);
+    if (!cands) break;
+    answered = true;
+    for (const cand of cands) {
+      const coords = trimBacktracks([start, ...cand.coords, end]);
+      if (coords.length < 3 || detourOverlapKm(coords, closed) > DETOUR_MAX_OVERLAP_KM) continue;
+      const km = computePolylineLengthKm(coords);
+      if (km > maxKm) continue;
+      // Se descartan trayectos casi iguales a uno ya aceptado
+      const dup = found.some((f) => {
+        const sample = Array.from({ length: 24 }, (_, i) => pointAtFraction(coords, (i + 1) / 25));
+        const near = sample.filter((pt) => getPointToPolylineDistanceKm(pt, f.coords) <= 0.03).length;
+        return near / sample.length >= 0.8;
+      });
+      if (!dup) found.push({ coords, km });
+    }
+    if (found.length >= 3) break;
+  }
+  if (!answered) throw new Error('El servicio de calles no respondió');
+  found.sort((x, y) => x.km - y.km);
+  return found.slice(0, 3).map(({ coords, km }) => {
+    const n = km < 0.8 ? 1 : km < 2 ? 2 : 3;
+    // Puntos repartidos sobre el propio trazo, para que el administrador pueda arrastrarlos
+    const waypoints = Array.from({ length: n }, (_, i) => pointAtFraction(coords, (i + 1) / (n + 1)));
+    return {
+      coords,
+      waypoints,
+      distanceKm: Number(km.toFixed(2)),
+      extraKm: Number(Math.max(0, km - closedKm).toFixed(2)),
+    };
+  });
 }
 
 function detourGeometryError(base, closed, detour) {
@@ -1445,40 +1589,14 @@ const server = http.createServer(async (req, res) => {
       }
 
       try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 4000);
-        const coordStr = cleanPoints
-          .map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`)
-          .join(';');
-        const osrmUrl =
-          `https://routing.openstreetmap.de/${snapProfile === 'foot' ? 'routed-foot' : 'routed-car'}/route/v1/driving/${coordStr}` +
-          `?overview=full&geometries=geojson&continue_straight=false`;
-        const resOsrm = await fetch(osrmUrl, {
-          headers: { 'User-Agent': 'EnlaceCuliacan/1.0 (Movilidad Culiacan)' },
-          signal: ctrl.signal,
-        });
-        clearTimeout(timer);
-
-        if (resOsrm.ok) {
-          const json = await resOsrm.json();
-          const rawCoords = json?.routes?.[0]?.geometry?.coordinates;
-          if (Array.isArray(rawCoords) && rawCoords.length >= 2) {
-            const snappedCoords = sanitizeCoordList(
-              rawCoords.map(([ln, lt]) => [lt, ln]),
-              1500
-            );
-            if (snappedCoords.length >= 2) {
-              const distMeters = Number(json?.routes?.[0]?.distance);
-              const distanceKm = Number.isFinite(distMeters)
-                ? Number((distMeters / 1000).toFixed(1))
-                : computePolylineLengthKm(snappedCoords);
-              return sendJson(req, res, 200, {
-                coords: snappedCoords,
-                distanceKm,
-                snapped: true,
-              });
-            }
-          }
+        const cands = await osrmCandidates(cleanPoints, snapProfile);
+        if (cands) {
+          const { coords, dist } = cands[0];
+          return sendJson(req, res, 200, {
+            coords,
+            distanceKm: Number.isFinite(dist) ? Number((dist / 1000).toFixed(1)) : computePolylineLengthKm(coords),
+            snapped: true,
+          });
         }
       } catch {
         // Graceful fallback to straight polyline
@@ -1629,6 +1747,33 @@ const server = http.createServer(async (req, res) => {
         );
       const out = await announceDetour('Desvío de ruta', route, row, `creado por ${createdBy}`);
       return sendJson(req, res, 201, out);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/detours/suggest') {
+      const session = await requireGovAuth(req, res, url);
+      if (!session) return;
+      if (!checkRateLimit(req, 'detour-suggest', 20, 60000)) {
+        return sendJson(req, res, 429, { error: 'Demasiadas sugerencias en poco tiempo. Espere un momento.' });
+      }
+      const body = await readBody(req);
+      const route = ROUTES_BY_ID.get(String(body.routeId || ''));
+      if (!route) return sendJson(req, res, 404, { error: 'Ruta oficial no encontrada.' });
+      const direction = body.direction === 'vuelta' ? 'vuelta' : 'ida';
+      const base = routePolylineFor(route, direction);
+      const closed = sanitizeCoordList(body.closed, 1500);
+      if (closed.length < 2 || base.length < 2) {
+        return sendJson(req, res, 400, { error: 'Marque primero el tramo cerrado sobre la ruta.' });
+      }
+      if (closed.some((pt) => getPointToPolylineDistanceKm(pt, base) > DETOUR_MAX_OFF_ROUTE_KM)) {
+        return sendJson(req, res, 400, { error: 'El tramo cerrado debe ir sobre el trazo de la ruta.' });
+      }
+      const profile = body.profile === 'car' ? 'car' : 'foot';
+      try {
+        const proposals = await suggestDetourPaths(closed, profile);
+        return sendJson(req, res, 200, { proposals, closedKm: Number(computePolylineLengthKm(closed).toFixed(2)) });
+      } catch {
+        return sendJson(req, res, 200, { proposals: [], unavailable: true });
+      }
     }
 
     const detourMatch = pathname.match(/^\/api\/detours\/(\d{1,15})$/);

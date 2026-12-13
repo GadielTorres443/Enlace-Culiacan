@@ -1489,10 +1489,37 @@ export default function App() {
       if (alert) prependUniqueAlert(alert);
     }, 'Inicie sesión institucional para publicar un desvío de ruta.');
 
+  const handleSuggestDetour = async (payload, signal) => {
+    if (!govUser) {
+      openGovLogin('Inicie sesión institucional para sugerir una ruta alterna.');
+      return null;
+    }
+    try {
+      return await api.suggestRouteDetour(payload, signal);
+    } catch (err) {
+      if (err.status === 401 || err.code === 'AUTH_REQUIRED') {
+        setGovUser(null);
+        openGovLogin('Su sesión del Panel de Administración expiró. Ingrese nuevamente para continuar.');
+        return null;
+      }
+      throw err;
+    }
+  };
+
   const handleUpdateDetour = async (detour, changes) => {
     if (isDemoDetour(detour)) {
       setDemoDetours((prev) =>
-        prev.map((d) => (d.id === detour.id ? { ...d, ...changes, version: d.version + 1 } : d))
+        prev.map((d) => {
+          if (d.id !== detour.id) return d;
+          const { startsAt, endsAt, ...rest } = changes;
+          return {
+            ...d,
+            ...rest,
+            ...(startsAt !== undefined ? { startsAtMs: startsAt } : {}),
+            ...(endsAt !== undefined ? { endsAtMs: endsAt } : {}),
+            version: d.version + 1,
+          };
+        })
       );
       return true;
     }
@@ -1669,6 +1696,7 @@ export default function App() {
             routeOverrides={routeOverrides}
             detours={detours}
             onCreateDetour={handleCreateDetour}
+            onSuggestDetour={handleSuggestDetour}
             onUpdateDetour={handleUpdateDetour}
             onDeleteDetour={handleDeleteDetour}
             onSaveRouteGeometry={handleSaveRouteGeometry}

@@ -35,6 +35,18 @@ describe('Desvíos de ruta', () => {
     assert.equal((await s.api('/api/detours/1', { method: 'DELETE' })).status, 401);
   });
 
+  test('sugerir ruta alterna exige sesión y valida el tramo cerrado', async () => {
+    const suggest = (body, token = admin) => s.api('/api/detours/suggest', { method: 'POST', token, body });
+    assert.equal((await suggest({ routeId: ROUTE.id, closed: CLOSED }, null)).status, 401);
+    assert.equal((await suggest({ routeId: 'ruta-que-no-existe', closed: CLOSED })).status, 404);
+    const noClosed = await suggest({ routeId: ROUTE.id, direction: 'ida', closed: [CLOSED[0]] });
+    assert.equal(noClosed.status, 400);
+    assert.match(noClosed.data.error, /tramo cerrado/);
+    const off = await suggest({ routeId: ROUTE.id, direction: 'ida', closed: [[24.9, -107.5], [24.91, -107.5]] });
+    assert.equal(off.status, 400);
+    assert.match(off.data.error, /sobre el trazo/);
+  });
+
   test('un desvío creado aparece en el estado público', async () => {
     const res = await create();
     assert.equal(res.status, 201, res.text);
@@ -139,5 +151,44 @@ describe('Desvíos de ruta', () => {
     await client.query('UPDATE route_detours SET ends_ms = $1 WHERE id = $2', [Date.now() - 8 * 24 * HOUR, routeDetour.id]);
     await client.end();
     assert.equal((await state()).routeDetours.some((d) => d.id === routeDetour.id), false);
+  });
+});
+
+describe('Sugerencia de ruta alterna (servicio de calles simulado)', () => {
+  let s;
+  let admin;
+  before(async () => {
+    s = await startServer({ NODE_OPTIONS: `--import ${new URL('./calles-simuladas.mjs', import.meta.url).href}` });
+    admin = await s.login();
+  });
+  after(() => s.stop());
+
+  test('propone alternativas ordenadas que se pueden publicar, sin mandar ráfagas al servicio', async () => {
+    const body = { routeId: ROUTE.id, direction: 'ida', closed: CLOSED };
+    // Dos a la vez: el servicio simulado rechaza las ráfagas, así que solo pasan si van en fila
+    const [res, other] = await Promise.all([
+      s.api('/api/detours/suggest', { method: 'POST', token: admin, body }),
+      s.api('/api/detours/suggest', { method: 'POST', token: admin, body: { ...body, profile: 'car' } }),
+    ]);
+    for (const r of [res, other]) {
+      assert.equal(r.status, 200, r.text);
+      assert.ok(!r.data.unavailable);
+      assert.ok(r.data.proposals.length >= 1 && r.data.proposals.length <= 3);
+    }
+    const { proposals } = res.data;
+    assert.ok(proposals.length >= 2, 'debe ofrecer más de una alternativa');
+    const kms = proposals.map((p) => p.distanceKm);
+    assert.deepEqual(kms, [...kms].sort((a, b) => a - b));
+    for (const p of proposals) {
+      assert.deepEqual(p.coords[0], CLOSED[0]);
+      assert.deepEqual(p.coords.at(-1), CLOSED.at(-1));
+      assert.ok(p.waypoints.length >= 1);
+      const pub = await s.api(`/api/routes/${encodeURIComponent(ROUTE.id)}/detours`, {
+        method: 'POST',
+        token: admin,
+        body: { ...base, detour: p.coords },
+      });
+      assert.equal(pub.status, 201, pub.text);
+    }
   });
 });

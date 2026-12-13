@@ -395,12 +395,15 @@ export default function CityMap({
     if (!layer || !mapRef.current) return;
     layer.clearLayers();
     if (!detourEditor) return;
-    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], guide = [], phase = 'closed' } = detourEditor;
+    const { closed = [], closedAnchors = [], waypoints = [], detourPath = [], guide = [], altPaths = [], phase = 'closed' } = detourEditor;
 
     if (closed.length >= 2) {
       L.polyline(closed, { color: '#ffffff', weight: 9, opacity: 0.95, interactive: false }).addTo(layer);
       L.polyline(closed, { color: '#dc2626', weight: 5.5, opacity: 1, interactive: false }).addTo(layer);
     }
+    altPaths.forEach((alt) => {
+      if (alt.length >= 2) L.polyline(alt, { color: '#7c3aed', weight: 3.5, opacity: 0.4, dashArray: '4 8', interactive: false }).addTo(layer);
+    });
     if (guide.length >= 2) {
       L.polyline(guide, { color: '#7c3aed', weight: 3, opacity: 0.55, dashArray: '2 8', interactive: false }).addTo(layer);
     }
@@ -444,6 +447,23 @@ export default function CityMap({
       });
     });
   }, [detourEditor, mini]);
+
+  // Encuadra el mapa en lo que se está trabajando (tramo cerrado, propuesta o desvío en vista previa)
+  const detourFocusKey = detourEditor?.focusKey || null;
+  useEffect(() => {
+    const map = mapRef.current;
+    const pts = detourEditorCbRef.current?.focus;
+    if (!map || !detourFocusKey || !Array.isArray(pts) || pts.length === 0) return;
+    map.invalidateSize({ animate: false });
+    const size = map.getSize();
+    const wide = size.x > 700;
+    map.fitBounds(L.latLngBounds(pts), {
+      paddingTopLeft: [60, mini ? 140 : 135],
+      paddingBottomRight: wide ? [Math.min(440, Math.round(size.x * 0.45)), 90] : [40, Math.min(330, Math.round(size.y * 0.5))],
+      maxZoom: 17,
+      animate: !prefersReducedMotion(),
+    });
+  }, [detourFocusKey, mini]);
 
   // Draw Passenger Live Blue GPS Marker + Radius Ring
   useEffect(() => {

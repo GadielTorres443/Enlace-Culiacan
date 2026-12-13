@@ -109,6 +109,7 @@ export default function GovDashboard({
   routeOverrides = [],
   detours = [],
   onCreateDetour,
+  onSuggestDetour,
   onUpdateDetour,
   onDeleteDetour,
   onSaveRouteGeometry,
@@ -1169,6 +1170,7 @@ export default function GovDashboard({
             onEditorChange={setDetourEditor}
             onSelectRoute={onSelectRoute}
             onCreate={onCreateDetour}
+            onSuggest={onSuggestDetour}
             onUpdate={onUpdateDetour}
             onDelete={onDeleteDetour}
           />
