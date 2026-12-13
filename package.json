@@ -13,6 +13,7 @@
     "backup": "node --no-warnings backend/respaldar.mjs",
     "test": "node --no-warnings backend/tests/run.mjs",
     "bd:local": "node --no-warnings scripts/bd-local.mjs",
+    "clave": "node --no-warnings backend/clave.mjs",
     "restore": "node --no-warnings backend/restaurar.mjs",
     "migrar:sqlite": "node --no-warnings backend/migrar-sqlite.mjs",
     "calles:preparar": "node --no-warnings scripts/calles-preparar.mjs",

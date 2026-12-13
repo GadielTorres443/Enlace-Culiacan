@@ -5,6 +5,8 @@
 // Todo se configura con variables de entorno (ver INSTALACION.md); no hay rutas ni direcciones fijas.
 // Coordenadas de entrada y salida: [lat, lng]. Distancias en metros.
 
+import { crearDisyuntor } from './disyuntor.mjs';
+
 const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 
 export function configDesdeEntorno(env = process.env) {
@@ -128,8 +130,18 @@ function crearPublico(cfg) {
   let cola = Promise.resolve();
   let pendientes = 0;
   let ultimo = 0;
+  const disyuntor = crearDisyuntor();
   const pedir = async (url, timeoutMs) => {
-    const r = await fetch(url, { headers: { 'User-Agent': p.userAgent }, signal: AbortSignal.timeout(timeoutMs) });
+    if (disyuntor.abierto) throw new Error('Servicio de calles en pausa por fallos seguidos');
+    let r;
+    try {
+      r = await fetch(url, { headers: { 'User-Agent': p.userAgent }, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      disyuntor.fallo();
+      throw e;
+    }
+    if (r.status >= 500 || r.status === 429) disyuntor.fallo();
+    else disyuntor.ok();
     if (!r.ok) {
       const e = new Error(`Servicio de calles: ${r.status}`);
       e.status = r.status;

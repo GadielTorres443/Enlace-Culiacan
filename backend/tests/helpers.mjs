@@ -16,8 +16,9 @@ export const GOV_PASS = 'clave-solo-para-pruebas';
 function freePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
-    srv.on('error', reject);
-    srv.listen(0, () => {
+    // Al azar y no el siguiente libre: los archivos corren en paralelo y dos llegaban a tomar el mismo puerto
+    srv.on('error', () => freePort().then(resolve, reject));
+    srv.listen(crypto.randomInt(20000, 45000), () => {
       const { port } = srv.address();
       srv.close(() => resolve(port));
     });

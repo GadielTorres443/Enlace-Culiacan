@@ -30,7 +30,22 @@ async function columnsOf(table) {
 }
 
 export async function writeDump(file) {
-  const { rows: ver } = await pool.query('SELECT max(version) AS v FROM schema_migrations');
+  // Una sola foto de la base: sin esto, lo que se escribe durante el respaldo lo deja incoherente
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await writeDumpFrom(client, file);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+async function writeDumpFrom(client, file) {
+  const { rows: ver } = await client.query('SELECT max(version) AS v FROM schema_migrations');
   async function* lines() {
     yield JSON.stringify({ format: 'enlace-dump', version: 1, schema: ver[0].v, createdAt: new Date().toISOString() }) + '\n';
     for (const table of DUMP_TABLES) {
@@ -38,7 +53,7 @@ export async function writeDump(file) {
       if (!cols.length) continue;
       yield JSON.stringify({ table, columns: cols }) + '\n';
       for (let offset = 0; ; offset += BATCH) {
-        const { rows } = await pool.query(`SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM ${table} ORDER BY 1 LIMIT ${BATCH} OFFSET ${offset}`);
+        const { rows } = await client.query(`SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM ${table} ORDER BY 1 LIMIT ${BATCH} OFFSET ${offset}`);
         for (const row of rows) yield JSON.stringify(cols.map((c) => row[c])) + '\n';
         if (rows.length < BATCH) break;
       }
@@ -72,6 +87,14 @@ async function resetSequences(client) {
     if (!seq) continue;
     await client.query(`SELECT setval($1, GREATEST((SELECT COALESCE(MAX(id), 0) FROM ${table}), 1), (SELECT COUNT(*) > 0 FROM ${table}))`, [seq]);
   }
+}
+
+// La llave de huellas no va en el respaldo: si no está en .env, al restaurar en otro servidor se genera otra
+// y deja de detectarse un INE ya registrado. Devuelve el aviso, o null si no hace falta.
+export async function appSecretWarning() {
+  if (process.env.APP_SECRET) return null;
+  const { rowCount } = await pool.query('SELECT 1 FROM drivers WHERE ine_hash IS NOT NULL LIMIT 1');
+  return rowCount ? 'AVISO: APP_SECRET no está en .env. Guárdala (npm run clave, en el servidor original) para poder detectar INE repetidos al restaurar en otro servidor.' : null;
 }
 
 export async function tablesHaveData() {

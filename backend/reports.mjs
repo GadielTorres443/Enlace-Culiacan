@@ -35,6 +35,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseRange(from, to) {
   if (!DAY.test(from || '') || !DAY.test(to || '') || from > to) return null;
+  // new Date() convierte el 31 de febrero en 3 de marzo: la fecha debe existir tal cual
+  const exists = (day) => {
+    const [y, m, d] = day.split('-').map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  };
+  if (!exists(from) || !exists(to)) return null;
   const fromMs = new Date(`${from}T00:00:00`).getTime();
   const toMs = new Date(`${to}T23:59:59.999`).getTime();
   return Number.isFinite(fromMs) && Number.isFinite(toMs) ? { from, to, fromMs, toMs } : null;

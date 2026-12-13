@@ -195,8 +195,17 @@ export async function handleRegistro(req, res, { pathname, readBody, sendJson, c
       }
       await db.prepare(`UPDATE driver_registrations SET ${c}_verified_at = ?, ${c}_code_hash = NULL WHERE id = ?`).run(nowLabel(), reg.id);
       // Con el correo verificado se envía de inmediato el código SMS
-      if (channel === 'correo') await issueCode(await reload(reg.id), 'telefono');
-      return send(200, stateOf(await reload(reg.id)));
+      let smsError = null;
+      if (channel === 'correo') {
+        // Si el SMS falla, el correo ya quedó verificado: se avanza y el chofer reintenta con "Reenviar código"
+        try {
+          await issueCode(await reload(reg.id), 'telefono');
+        } catch (e) {
+          if (!e.statusCode) throw e;
+          smsError = e.message;
+        }
+      }
+      return send(200, { ...stateOf(await reload(reg.id)), ...(smsError ? { smsError } : {}) });
     }
 
     if (pathname === '/api/registro/reenviar') {

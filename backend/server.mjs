@@ -25,7 +25,10 @@ import {
   purgeRegistrations,
   verifiedRegistrationRequired,
 } from './registro/rutas.mjs';
+import { confirmRecovery, startRecovery } from './registro/recuperar.mjs';
 import { buildReport, logEvent, parseRange, reportRows } from './reports.mjs';
+import { crearDisyuntor } from './disyuntor.mjs';
+import { purgeOldDataPeriodically } from './retencion.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'demo', 'dist');
@@ -198,6 +201,9 @@ const alertCooldowns = new Map();
 const rateLimitBuckets = new Map();
 const deviceBuckets = new Map();
 const recentWaitingReports = new Map(); // dispositivo -> [{ routeId, coords, at, stopId }]
+const waitingByIp = new Map(); // `ip|parada` -> [ms, ...]
+const WAITING_PER_IP_AND_STOP = 5; // en 10 min; el identificador del teléfono se puede inventar, la IP no
+const servicios = { photon: crearDisyuntor(), nominatim: crearDisyuntor() };
 const SSE_MAX_TOTAL = 500;
 const SSE_MAX_PER_IP = 40;
 const recoverFailures = new Map(); // identificador -> { count, lockedUntil }
@@ -303,6 +309,7 @@ async function reverseCornerLabel(coords) {
 
   let label = null;
   let respondedOk = false;
+  if (servicios.photon.abierto) return null;
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2200);
@@ -312,6 +319,8 @@ async function reverseCornerLabel(coords) {
       signal: ctrl.signal,
     });
     clearTimeout(timer);
+    if (res.status >= 500 || res.status === 429) servicios.photon.fallo();
+    else servicios.photon.ok();
     if (res.ok) {
       respondedOk = true;
       const json = await res.json();
@@ -323,6 +332,7 @@ async function reverseCornerLabel(coords) {
       else if (area) label = area;
     }
   } catch {
+    servicios.photon.fallo();
     label = null;
   }
 
@@ -369,7 +379,7 @@ async function geocodeInCuliacan(rawQuery) {
   let anyProviderResponded = false;
 
   // Primary: Photon (fast OpenStreetMap geocoder bounded to Culiacán)
-  try {
+  if (!servicios.photon.abierto) try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2800);
     const photonUrl =
@@ -380,6 +390,8 @@ async function geocodeInCuliacan(rawQuery) {
       signal: ctrl.signal,
     });
     clearTimeout(timer);
+    if (res.status >= 500 || res.status === 429) servicios.photon.fallo();
+    else servicios.photon.ok();
     if (res.ok) {
       anyProviderResponded = true;
       const data = await res.json();
@@ -407,11 +419,11 @@ async function geocodeInCuliacan(rawQuery) {
       }
     }
   } catch {
-    // Graceful fallback below
+    servicios.photon.fallo();
   }
 
   // Fallback: Nominatim bounded strictly to Culiacán if Photon returned 0 matches
-  if (results.length === 0) {
+  if (results.length === 0 && !servicios.nominatim.abierto) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 2800);
@@ -428,6 +440,8 @@ async function geocodeInCuliacan(rawQuery) {
         signal: ctrl.signal,
       });
       clearTimeout(timer);
+      if (res.status >= 500 || res.status === 429) servicios.nominatim.fallo();
+      else servicios.nominatim.ok();
       if (res.ok) {
         anyProviderResponded = true;
         const items = await res.json();
@@ -443,6 +457,7 @@ async function geocodeInCuliacan(rawQuery) {
         }
       }
     } catch {
+      servicios.nominatim.fallo();
       // Offline / timeout -> return empty gracefully (local catalog still covers Culiacán!)
     }
   }
@@ -583,6 +598,12 @@ function cleanText(value, max) {
     .slice(0, max);
 }
 
+// Solo rutas del catálogo oficial (o 'all'), sin repetidas
+function knownRouteIds(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.map((r) => String(r ?? '').trim()))].filter((r) => r === 'all' || ROUTES_BY_ID.has(r));
+}
+
 function safeDecodeParam(raw) {
   try {
     return decodeURIComponent(raw);
@@ -637,14 +658,23 @@ function readBody(req) {
   });
 }
 
-// X-Forwarded-For solo se respeta si el servidor corre detrás de un proxy propio (TRUST_PROXY=1);
+// X-Forwarded-For solo se respeta si el servidor corre detrás de proxies propios (TRUST_PROXY = cuántos son);
 // de lo contrario cualquier cliente podría falsificarlo para evadir los límites de intentos.
-const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const TRUST_PROXY = Math.max(0, Math.floor(Number(process.env.TRUST_PROXY)) || 0);
+let proxyWarned = false;
 
 function getClientIp(req) {
-  if (TRUST_PROXY) {
-    const fwd = req.headers['x-forwarded-for'];
-    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    if (TRUST_PROXY) {
+      // Cada proxy agrega al final la IP que vio: lo anterior lo pudo escribir el propio cliente
+      const hops = fwd.split(',').map((ip) => ip.trim()).filter(Boolean);
+      return hops[Math.max(0, hops.length - TRUST_PROXY)];
+    }
+    if (!proxyWarned) {
+      proxyWarned = true;
+      console.warn('AVISO: llegan solicitudes a través de un proxy y TRUST_PROXY no está definido: todos los usuarios comparten los límites de intentos. Define TRUST_PROXY=1 en .env.');
+    }
   }
   return req.socket?.remoteAddress || 'local';
 }
@@ -800,15 +830,17 @@ async function sweepStaleDrivers() {
     const lastMs = row.last_gps_ms ? Number(row.last_gps_ms) : now;
     const age = now - lastMs;
     if (age >= AUTO_OFFLINE_MS) {
-      await db.prepare(
+      // Con varias conexiones a la vez corren varios barridos: solo uno la cierra y avisa
+      const closed = await db.prepare(
         `UPDATE drivers
          SET status = 'offline', signal_status = 'offline',
              off_route = 0, shift_started_ms = NULL,
              ramp_requested = 0, ramp_stop_name = NULL,
              ramp_lat = NULL, ramp_lng = NULL,
              emergency_active = 0, emergency_note = NULL
-         WHERE id = ?`
-      ).run(row.id);
+         WHERE id = ? AND status = 'active' AND last_gps_ms = ?`
+      ).run(row.id, row.last_gps_ms);
+      if (!closed.changes) continue;
       await insertAlert(
         'warning',
         'Inactividad GPS',
@@ -817,7 +849,10 @@ async function sweepStaleDrivers() {
       );
       changed = true;
     } else if (age >= STALE_SIGNAL_MS && row.signal_status !== 'stale') {
-      await db.prepare("UPDATE drivers SET signal_status = 'stale' WHERE id = ?").run(row.id);
+      const marked = await db
+        .prepare("UPDATE drivers SET signal_status = 'stale' WHERE id = ? AND signal_status <> 'stale' AND last_gps_ms = ?")
+        .run(row.id, row.last_gps_ms);
+      if (!marked.changes) continue;
       await logDriverEvent('signal_lost', row);
       changed = true;
     }
@@ -825,8 +860,28 @@ async function sweepStaleDrivers() {
   return changed;
 }
 
-async function getAllState() {
-  await sweepStaleDrivers();
+// El estado completo se comparte entre quienes se conectan a la vez (500 reconexiones no son 500 barridos).
+// Cualquier cambio publicado sube la versión y obliga a leerlo de nuevo.
+const STATE_CACHE_MS = 1500;
+let stateVersion = 0;
+let stateCache = null;
+
+function getAllState() {
+  const now = Date.now();
+  if (stateCache && stateCache.version === stateVersion && now - stateCache.at < STATE_CACHE_MS) return stateCache.promise;
+  const entry = { version: stateVersion, at: now, promise: readAllState() };
+  entry.promise.catch(() => {
+    if (stateCache === entry) stateCache = null;
+  });
+  stateCache = entry;
+  return entry.promise;
+}
+
+async function readAllState() {
+  // Si este barrido cierra una unidad, los demás conectados también deben enterarse
+  if (await sweepStaleDrivers()) {
+    setImmediate(() => broadcastState().catch((e) => console.error('No se pudo difundir el estado:', e.message)));
+  }
   const drivers = (await db
     .prepare('SELECT * FROM drivers ORDER BY id DESC')
     .all())
@@ -903,6 +958,11 @@ function formatCompactLoc(row) {
 }
 
 function writeSseFrame(res, payload) {
+  // Mientras se prepara el estado inicial, los cambios se guardan y se envían justo después
+  if (res.__queue) {
+    res.__queue.push(payload);
+    return;
+  }
   try {
     res.write(payload);
   } catch {
@@ -911,6 +971,7 @@ function writeSseFrame(res, payload) {
 }
 
 async function broadcastState() {
+  stateVersion += 1;
   if (sseClients.size === 0) return;
   const payload = `event: state\ndata: ${JSON.stringify(await getAllState())}\n\n`;
   for (const res of sseClients.keys()) {
@@ -920,6 +981,7 @@ async function broadcastState() {
 
 // Lightweight structural delta (~350 B vs ~20 KB full state)
 function broadcastPatch(patch) {
+  stateVersion += 1;
   if (sseClients.size === 0) return;
   const safePatch = patch.driver ? { ...patch, driver: toPublicDriver(patch.driver) } : patch;
   const payload = `event: patch\ndata: ${JSON.stringify(safePatch)}\n\n`;
@@ -930,7 +992,9 @@ function broadcastPatch(patch) {
 
 // Ultra-lightweight GPS delta (~100 B vs ~20 KB) filtered strictly by client's active route/scope
 function broadcastDriverLoc(row, extraAlerts = []) {
-  if (sseClients.size === 0) return;
+  stateVersion += 1;
+  // Si el turno se cerró mientras llegaba la posición, ya es personal del chofer y no se difunde
+  if (sseClients.size === 0 || row.status !== 'active') return;
   const now = Date.now();
   const prevMs = lastLocBroadcastMs.get(row.id) || 0;
   // Coalesce rapid GPS bursts (< 1.2s apart) unless signal status or detour changed
@@ -955,6 +1019,7 @@ setInterval(async () => {
       await broadcastState();
     }
     await purgeRegistrations();
+    await purgeOldDataPeriodically();
   } catch (e) {
     console.error('Barrido de unidades inactivas falló:', e.message);
   }
@@ -983,7 +1048,7 @@ async function getSessionFromReq(req, url) {
   if (!token) return null;
   const row = await db
     .prepare('SELECT * FROM gov_sessions WHERE token = ? AND expires_at_ms > ?')
-    .get(token, Date.now());
+    .get(hashDriverToken(token), Date.now());
   return row || null;
 }
 
@@ -999,7 +1064,7 @@ async function requireGovAuth(req, res, url) {
   return session;
 }
 
-// Operator device auth: each driver gets a random token on register/recover; only its SHA-256 is stored
+// Los tokens (sesión del panel y teléfono del chofer) son aleatorios y en la base solo se guarda su SHA-256
 function hashDriverToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
 }
@@ -1354,13 +1419,18 @@ const server = http.createServer(async (req, res) => {
         'X-Accel-Buffering': 'no',
         ...corsHeaders(req),
       });
-      const firstState = await getAllState();
-      if (res.destroyed || req.destroyed) return;
-      res.write(`event: state\ndata: ${JSON.stringify(firstState)}\n\n`);
+      // Se registra antes de leer el estado: ocupa su cupo y no pierde los cambios que lleguen mientras tanto
+      res.__queue = [];
       sseClients.set(res, sub);
       req.on('close', () => {
         sseClients.delete(res);
       });
+      const firstState = await getAllState();
+      if (res.destroyed || req.destroyed) return;
+      const queued = res.__queue;
+      res.__queue = null;
+      res.write(`event: state\ndata: ${JSON.stringify(firstState)}\n\n`);
+      for (const frame of queued) writeSseFrame(res, frame);
       return;
     }
 
@@ -1412,7 +1482,7 @@ const server = http.createServer(async (req, res) => {
       await db.prepare(
         `INSERT INTO gov_sessions (token, username, display_name, role, expires_at_ms)
          VALUES (?, ?, ?, 'admin', ?)`
-      ).run(token, GOV_USER, displayName, expiresAtMs);
+      ).run(hashDriverToken(token), GOV_USER, displayName, expiresAtMs);
 
       return sendJson(req, res, 200, {
         token,
@@ -1447,6 +1517,11 @@ const server = http.createServer(async (req, res) => {
     // HEALTH & FULL STATE
     // ============================================================
     if (req.method === 'GET' && pathname === '/api/health') {
+      // Lo público solo dice si el servidor y la base responden; los conteos son para el panel
+      if (!(await getSessionFromReq(req, url))) {
+        await db.prepare('SELECT 1 AS x').get();
+        return sendJson(req, res, 200, { ok: true });
+      }
       const drivers = (await db.prepare('SELECT COUNT(*) AS c FROM drivers').get()).c;
       const activeDrivers = (await db
         .prepare("SELECT COUNT(*) AS c FROM drivers WHERE status = 'active'")
@@ -1812,6 +1887,8 @@ const server = http.createServer(async (req, res) => {
               d.concessionaire,
               `${d.route_code} ${d.route_name}`,
               d.accessible ? 'Sí' : 'No',
+              d.has_ac ? 'Sí' : 'No',
+              { approved: 'Aprobado', rejected: 'Rechazado' }[d.approval] || 'Pendiente',
               d.status === 'active' ? 'Activo' : 'Fuera de turno',
               d.signal_status || 'ok',
               d.off_route ? 'Sí' : 'No',
@@ -1834,6 +1911,8 @@ const server = http.createServer(async (req, res) => {
             'Concesionario',
             'Ruta',
             'Rampa Accesible',
+            'Aire Acondicionado',
+            'Registro',
             'Estado',
             'Señal GPS',
             'Desvío',
@@ -2098,9 +2177,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const body = await readBody(req);
-      const identifier = String(body.identifier || body.licenseNumber || body.unitCode || '')
-        .trim()
-        .toUpperCase();
+      const identifier = cleanText(body.identifier || body.licenseNumber || body.unitCode, 40).toUpperCase();
       const phoneLast4 = String(body.phoneLast4 || '').replace(/\D/g, '');
 
       if (!identifier || phoneLast4.length !== 4) {
@@ -2109,11 +2186,16 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const row = await db
+      const digitsOf = (r) => String(r.phone || '').replace(/\D/g, '');
+      // La licencia de un operador puede coincidir con el número económico de otro: decide el teléfono
+      const matches = await db
         .prepare(
-          'SELECT * FROM drivers WHERE UPPER(license_number) = ? OR UPPER(unit_code) = ? LIMIT 1'
+          `SELECT * FROM drivers
+           WHERE UPPER(REGEXP_REPLACE(license_number, '\\s+', ' ', 'g')) = ? OR UPPER(unit_code) = ?
+           ORDER BY (UPPER(unit_code) = ?) ASC, id ASC`
         )
-        .get(identifier, identifier);
+        .all(identifier, identifier, identifier);
+      const row = matches.find((r) => digitsOf(r).endsWith(phoneLast4)) || matches[0];
 
       // Bloqueo por operador (independiente de la IP): evita adivinar los 4 dígitos.
       // Se cuenta por registro para que alternar licencia y número económico no duplique intentos.
@@ -2125,8 +2207,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const storedDigits = row ? String(row.phone || '').replace(/\D/g, '') : '';
-      if (!row || !storedDigits.endsWith(phoneLast4)) {
+      if (!row || !digitsOf(row).endsWith(phoneLast4)) {
         const prev = recoverFailures.get(lockKey);
         const count = (prev && prev.lockedUntil <= Date.now() && prev.count < RECOVER_MAX_FAILS ? prev.count : 0) + 1;
         recoverFailures.set(lockKey, {
@@ -2144,8 +2225,23 @@ const server = http.createServer(async (req, res) => {
       }
 
       recoverFailures.delete(lockKey);
+      // El número económico es público y 4 dígitos se pueden adivinar: se confirma con un código al celular
+      if (verifiedRegistrationRequired()) return sendJson(req, res, 202, await startRecovery(row));
       // A new token unlinks any other device previously linked to this operator
       const driverToken = await issueDriverToken(row.id);
+      return sendJson(req, res, 200, { driver: formatDriverRow(row), driverToken });
+    }
+
+    // Segundo paso de la recuperación: el código que llegó al celular registrado
+    if (req.method === 'POST' && pathname === '/api/drivers/recover/confirm') {
+      if (!checkRateLimit(req, 'recover-confirm', 20, 60000)) {
+        return sendJson(req, res, 429, { error: 'Demasiados intentos. Espere un minuto.' });
+      }
+      const body = await readBody(req);
+      const driverId = await confirmRecovery(body.recoveryId, body.code);
+      const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId);
+      if (!row) return sendJson(req, res, 404, { error: 'Operador no encontrado' });
+      const driverToken = await issueDriverToken(driverId);
       return sendJson(req, res, 200, { driver: formatDriverRow(row), driverToken });
     }
 
@@ -2332,13 +2428,19 @@ const server = http.createServer(async (req, res) => {
       const existing = auth.row;
 
       // Posición guardada sin señal y enviada después: va al historial con su hora real y no mueve la unidad
-      const recordedMs = Number(body.recordedMs);
+      // `sentMs` es la hora del teléfono al enviarla: corrige relojes adelantados o atrasados
+      const sentMs = Number(body.sentMs);
+      const clockSkewMs = Number.isFinite(sentMs) ? Date.now() - sentMs : 0;
+      const recordedMs = Number(body.recordedMs) + clockSkewMs;
       const ageMs = Date.now() - recordedMs;
-      if (Number.isFinite(recordedMs) && ageMs > 20000 && ageMs <= 6 * 3600 * 1000) {
+      // También si es reciente pero ya hay una posición más nueva: si no, la unidad retrocede en el mapa
+      const isLate = ageMs > 20000 || recordedMs < Number(existing.last_gps_ms || 0);
+      if (Number.isFinite(recordedMs) && isLate && ageMs <= 6 * 3600 * 1000) {
+        const lateSpeed = Number.isFinite(body.speedKmh) ? Math.max(0, Math.min(120, body.speedKmh)) : null;
         await db.prepare(
           `INSERT INTO gps_history (driver_id, route_id, lat, lng, speed_kmh, off_route, recorded_ms)
            VALUES (?, ?, ?, ?, ?, 0, ?)`
-        ).run(id, existing.route_id, lat, lng, Number.isFinite(body.speedKmh) ? body.speedKmh : null, Math.round(recordedMs));
+        ).run(id, existing.route_id, lat, lng, lateSpeed, Math.round(recordedMs));
         return sendJson(req, res, 200, { ok: 1, queued: true });
       }
       if (Number.isFinite(recordedMs) && ageMs > 6 * 3600 * 1000) {
@@ -2406,7 +2508,7 @@ const server = http.createServer(async (req, res) => {
          SET lat = ?, lng = ?, heading = ?, speed_kmh = ?, direction = ?,
              signal_status = ?, off_route = ?,
              last_gps_at = app_now(), last_gps_ms = ?
-         WHERE id = ?`
+         WHERE id = ? AND status = 'active'`
       ).run(lat, lng, heading ?? null, speedKmh ?? null, direction, nextSignalStatus, offRoute, nowMs, id);
 
       // Sample GPS breadcrumb history every >= 25 seconds per active driver
@@ -2490,7 +2592,7 @@ const server = http.createServer(async (req, res) => {
       if (!(await requireDriverOrGov(req, res, url, id))) return;
       const points = await db
         .prepare(
-          'SELECT lat, lng, speed_kmh AS "speedKmh", off_route AS "offRoute", recorded_at AS "recordedAt" FROM gps_history WHERE driver_id = ? ORDER BY id DESC LIMIT 120'
+          'SELECT lat, lng, speed_kmh AS "speedKmh", off_route AS "offRoute", recorded_at AS "recordedAt" FROM gps_history WHERE driver_id = ? ORDER BY recorded_ms DESC NULLS LAST, id DESC LIMIT 120'
         )
         .all(id);
       return sendJson(req, res, 200, { points });
@@ -2518,8 +2620,9 @@ const server = http.createServer(async (req, res) => {
       const driver = formatDriverRow(updated);
       let alert = null;
       if (active) {
+        // Los avisos son públicos: fuera de turno la posición del chofer no se escribe en ellos
         const coordText =
-          driver.lat !== null && driver.lng !== null
+          driver.status === 'active' && driver.lat !== null && driver.lng !== null
             ? `GPS (${driver.lat.toFixed(4)}, ${driver.lng.toFixed(4)})`
             : 'Ubicación de ruta';
         alert = await insertAlert(
@@ -2642,7 +2745,7 @@ const server = http.createServer(async (req, res) => {
           .prepare(
             `SELECT lat, lng FROM gps_history
              WHERE driver_id = ? AND recorded_ms IS NOT NULL AND recorded_ms >= ?
-             ORDER BY id ASC LIMIT 5000`
+             ORDER BY recorded_ms ASC, id ASC LIMIT 5000`
           )
           .all(id, startedMs);
         // Include final live coordinate if unit moved after the last 25s breadcrumb sample
@@ -2846,7 +2949,7 @@ const server = http.createServer(async (req, res) => {
       await db.prepare('UPDATE drivers SET approval = ? WHERE id = ?').run(body.approval, id);
       if (body.approval === 'rejected') {
         await db.prepare(
-          "UPDATE drivers SET status = 'offline', signal_status = 'offline', shift_started_ms = NULL, ramp_requested = 0, emergency_active = 0 WHERE id = ?"
+          "UPDATE drivers SET status = 'offline', signal_status = 'offline', shift_started_ms = NULL, off_route = 0, ramp_requested = 0, ramp_stop_name = NULL, ramp_lat = NULL, ramp_lng = NULL, emergency_active = 0, emergency_note = NULL WHERE id = ?"
         ).run(id);
       }
       const driver = formatDriverRow(await db.prepare('SELECT * FROM drivers WHERE id = ?').get(id));
@@ -2901,6 +3004,9 @@ const server = http.createServer(async (req, res) => {
       if (!isValidLatLng(lat, lng)) {
         return sendJson(req, res, 400, { error: 'Coordenadas inválidas para el punto de espera.' });
       }
+      if (getDistanceKm(CULIACAN_CENTER_COORDS, [lat, lng]) > 45) {
+        return sendJson(req, res, 400, { error: 'El punto de espera debe estar en Culiacán.' });
+      }
       const peakHour = cleanText(body.peakHour, 24) || 'En vivo';
 
       // Un mismo teléfono no suma dos veces el mismo punto en 10 minutos
@@ -2925,6 +3031,13 @@ const server = http.createServer(async (req, res) => {
           (stopName !== SHARED_POINT_LABEL && row.name === stopName) ||
           getDistanceKm([Number(row.lat), Number(row.lng)], [lat, lng]) <= 0.08
       );
+
+      // Cambiar el identificador del teléfono no infla la demanda: la misma conexión suma hasta 5 en un punto
+      const ipKey = existing ? `${getClientIp(req)}|${existing.id}` : null;
+      const fromIp = (waitingByIp.get(ipKey) || []).filter((ts) => Date.now() - ts < 600000);
+      if (existing && fromIp.length >= WAITING_PER_IP_AND_STOP) {
+        return sendJson(req, res, 200, { hotspot: formatStopRow(existing), alert: null, duplicate: true });
+      }
 
       let stopRow;
       if (existing) {
@@ -2952,6 +3065,8 @@ const server = http.createServer(async (req, res) => {
       );
       await logEvent('demand', routeId);
       if (recentWaitingReports.size > 2000) recentWaitingReports.delete(recentWaitingReports.keys().next().value);
+      if (waitingByIp.size > 2000) waitingByIp.delete(waitingByIp.keys().next().value);
+      waitingByIp.set(`${getClientIp(req)}|${stopRow.id}`, [...fromIp, Date.now()]);
       recentWaitingReports.set(deviceKey, [...mine, { routeId, coords: [lat, lng], at: Date.now(), stopId: stopRow.id }]);
 
       const hotspot = formatStopRow(stopRow);
@@ -2963,14 +3078,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/hotspots/official') {
       if (!(await requireGovAuth(req, res, url))) return;
       const body = await readBody(req);
-      const name = String(body.name || '').trim();
-      const rawRouteIds = Array.isArray(body.routeIds)
-        ? body.routeIds.map((r) => String(r).trim()).filter(Boolean)
-        : [];
-      const fallbackRouteId = String(body.routeId || 'all').trim();
+      const name = cleanText(body.name, 120);
+      const rawRouteIds = knownRouteIds(body.routeIds);
+      const fallbackRouteId = knownRouteIds([body.routeId])[0] || 'all';
       const routeIds = rawRouteIds.length > 0 ? rawRouteIds : [fallbackRouteId];
       const primaryRouteId = routeIds.length === 1 ? routeIds[0] : 'multi';
-      const routeSummary = String(body.routeSummary || body.routeName || 'Red Urbana').trim();
+      const routeSummary = cleanText(body.routeSummary || body.routeName, 200) || 'Red Urbana';
       const coords = Array.isArray(body.coords) ? body.coords : null;
       const lat = coords ? Number(coords[0]) : NaN;
       const lng = coords ? Number(coords[1]) : NaN;
@@ -3035,14 +3148,12 @@ const server = http.createServer(async (req, res) => {
       if (!existing) return sendJson(req, res, 404, { error: 'Parada no encontrada' });
 
       const body = await readBody(req);
-      const name = String(body.name || existing.name).trim();
+      const name = cleanText(body.name || existing.name, 120);
       if (!name) return sendJson(req, res, 400, { error: 'El nombre de la parada es obligatorio.' });
 
-      const rawRouteIds = Array.isArray(body.routeIds)
-        ? body.routeIds.map((r) => String(r).trim()).filter(Boolean)
-        : null;
+      const rawRouteIds = knownRouteIds(body.routeIds);
       const nextRouteIds =
-        rawRouteIds && rawRouteIds.length > 0
+        rawRouteIds.length > 0
           ? rawRouteIds
           : formatStopRow(existing).routeIds;
       const primaryRouteId = nextRouteIds.length === 1 ? nextRouteIds[0] : 'multi';
@@ -3137,6 +3248,15 @@ const server = http.createServer(async (req, res) => {
 
     return sendJson(req, res, 404, { error: 'Ruta de API no encontrada' });
   } catch (err) {
+    // Con la respuesta ya empezada (tiempo real) no se puede contestar otra cosa: se corta y el cliente reintenta
+    if (res.headersSent) {
+      console.error('[API Error]', err);
+      return res.destroy();
+    }
+    // PostgreSQL rechaza números fuera de rango (22003), mal formados (22P02) o textos con bytes nulos (22021)
+    if (['22003', '22P02', '22021'].includes(err?.code)) {
+      return sendJson(req, res, 400, { error: 'Solicitud no válida' });
+    }
     const statusCode =
       Number.isInteger(err?.statusCode) && err.statusCode >= 400 && err.statusCode < 600
         ? err.statusCode

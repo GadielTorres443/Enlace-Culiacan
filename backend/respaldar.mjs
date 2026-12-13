@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BACKUP_DIR as targetDir } from './env.mjs';
 import { closeDb, describeConnection, pool } from './conexion.mjs';
-import { writeDump } from './volcado.mjs';
+import { appSecretWarning, writeDump } from './volcado.mjs';
 
 const KEEP = 14;
 const NAME = /^enlace_culiacan_\d{4}-\d{2}-\d{2}\.ndjson\.gz$/;
@@ -31,4 +31,6 @@ const old = fs.readdirSync(targetDir).filter((f) => NAME.test(f)).sort().slice(0
 for (const f of old) fs.rmSync(path.join(targetDir, f));
 
 console.log(`Copia creada: ${target}`);
+const warning = await appSecretWarning();
+if (warning) console.warn(warning);
 await closeDb();
