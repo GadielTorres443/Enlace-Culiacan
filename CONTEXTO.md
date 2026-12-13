@@ -74,7 +74,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 - Informe [auditoria/CALLES_Culiacan.md](auditoria/CALLES_Culiacan.md): la base de calles será OpenStreetMap; INEGI sirve para contrastar; no se encontraron calles publicadas por el IMPLAN (pendiente pedirlas).
 - `backend/ruteo.mjs` unifica el ruteo (trazo, desvíos, caminatas) con dos motores: `publico` (por defecto) y `valhalla` (propio, `ROUTING_ENGINE=valhalla`), con respaldo al servicio público. Con Valhalla el tramo cerrado se bloquea en la petición.
 - `docker-compose.yml` ahora tiene el servicio opcional `valhalla` (perfil `calles`); scripts `npm run calles:preparar` (descarga y recorta Culiacán), `calles:comparar` y `scripts/osm-cobertura.mjs`. Instrucciones en [INSTALACION.md](INSTALACION.md).
-- **Estado:** el motor propio no se ha levantado nunca (Docker no está instalado en la PC de desarrollo); la lógica se probó con un Valhalla simulado. Falta probarlo con el real y comparar antes de activarlo.
+- **Estado:** motor propio **activo** en el equipo de desarrollo (`ROUTING_ENGINE=valhalla` en `.env`, contenedor `valhalla` en el puerto 8002). Pruebas: 11 ms de mediana contra 193 ms del público; evita el tramo cerrado en 11 de 12 casos (el público, 1 de 12); trazos GTFS a < 5 m de una calle ([auditoria/](auditoria/)). **Volver atrás:** borrar `ROUTING_ENGINE` del `.env` y reiniciar el servidor (`GET /api/health` muestra el motor activo). Pendiente: calles del IMPLAN y revisar el cierre en R004.
 
 ## Cómo correrlo
 
