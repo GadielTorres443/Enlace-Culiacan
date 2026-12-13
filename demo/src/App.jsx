@@ -802,6 +802,8 @@ export default function App() {
     () => [...realDetours, ...demoDetours].map((d) => ({ ...d, status: detourStatus(d, Date.now()) })),
     [realDetours, demoDetours, detourSignature] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // La app real del Chofer solo ve datos reales: los ejemplos del Modo DEMO del panel no se le mezclan
+  const driverDetours = useMemo(() => detours.filter((d) => !isDemoDetour(d)), [detours]);
 
   // Unified hotspots
   const hotspots = useMemo(
@@ -1627,10 +1629,10 @@ export default function App() {
                   demo={driverDemo}
                   onToggleDemo={() => withThemeFade(() => setDriverDemo((v) => !v))}
                   demoLocked={!driverDemo && isDriverActiveOnDevice}
-                  buses={buses}
+                  buses={realActiveBuses}
                   officialStops={officialStops}
                   routesVersion={routesVersion}
-                  detours={detours}
+                  detours={driverDetours}
                   myDriver={myDriver}
                   onRegisterDriver={handleRegisterDriver}
                   onRecoverDriver={handleRecoverDriver}
@@ -1644,7 +1646,7 @@ export default function App() {
                   onToggleEmergency={handleToggleDriverEmergency}
                   passengerLocation={passengerLocation}
                   optimizedMode={optimizedMode}
-                  demoMode={demoMode}
+                  demoMode={false}
                   onDriverAlert={handleDriverAlert}
                   onConfirmRamp={handleConfirmRamp}
                   voiceEnabled={driverPrefs.voiceEnabled}

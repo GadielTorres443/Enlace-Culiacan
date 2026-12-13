@@ -225,6 +225,7 @@ flowchart LR
   - Interruptor **Publicar al guardar**. En la lista (los vigentes primero) se puede **activar / desactivar**, **ver en el mapa**, **editar el motivo y las fechas** y **eliminar** (con confirmación) cada desvío; para cambiar el trazo se crea uno nuevo. Estados: *En vigor*, *Programado*, *Vencido* y *Desactivado*; los vencidos hace más de 7 días ya no se listan.
   - **Pasajero:** ve la ruta normal, el **tramo cerrado en rojo** (pin ✕) y el **desvío en morado rayado** (pin ↪), con un aviso con el motivo y las fechas.
   - **Chofer:** si hay un desvío vigente, ve el aviso antes de iniciar la ruta y, ya en ruta, recibe en tiempo real (SSE) un aviso con tono y voz cuando se crea, cambia o termina un desvío; el aviso queda hasta tocar *Entendido*.
+  - **Chofer real:** solo recibe datos reales del servidor (desvíos en vivo por SSE, aprobación, aire); los ejemplos del Modo DEMO del panel no se le mezclan.
   - **Modo DEMO:** muestra un desvío de ejemplo (marcado *Ejemplo*, solo en el navegador) y, en el Chofer de demostración, otro desvío llega 30 s después de iniciar la ruta.
 - **Cajón lateral con 3 pestañas:**
   1. **Paradas:** asignar parada por zona (clic en un crucero → detecta rutas a 350 m o 600 m, selecciona rutas y publica la parada oficial); mapa de calor; aprobar o rechazar propuestas ciudadanas; editar o eliminar paradas.

@@ -54,6 +54,8 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
   - Docker ya no copia los respaldos de la base; `.env` es opcional en `docker-compose.yml`.
   - Si otro teléfono recupera un perfil, el Chofer anterior queda desvinculado y lo ve.
 
+- **Chofer con datos reales (revisado de punta a punta):** el Chofer real recibe del servidor los desvíos publicados por el Administrador (aviso antes de iniciar la ruta y, ya en ruta, por SSE al crear, editar, desactivar o borrar; tramo cerrado en rojo y desvío en el mapa), además de la aprobación del registro y el aire acondicionado. Corregido: con el Modo DEMO del panel encendido en el mismo navegador, los desvíos y unidades de ejemplo ya no se mezclan con la app real del Chofer (solo ve lo real; los ejemplos viven únicamente en el Modo DEMO propio del Chofer y en el Pasajero/Panel, señalados). Prueba nueva: el flujo SSE completo de un desvío en `desvios.test.mjs`.
+
 ## Estructura de la carpeta
 
 | Ruta | Contenido |
@@ -82,7 +84,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 npm run setup        # una sola vez: dependencias y compilación
 npm run bd:local     # PostgreSQL local (en otra terminal), o define DATABASE_URL
 npm start            # http://localhost:4000
-npm test             # 66 pruebas
+npm test             # 67 pruebas
 npm --prefix demo run build
 ```
 

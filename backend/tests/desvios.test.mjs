@@ -152,6 +152,47 @@ describe('Desvíos de ruta', () => {
     await client.end();
     assert.equal((await state()).routeDetours.some((d) => d.id === routeDetour.id), false);
   });
+
+  test('el chofer en ruta recibe por tiempo real cada cambio del administrador', async () => {
+    const ctl = new AbortController();
+    const res = await fetch(`${s.base}/api/events`, { signal: ctl.signal });
+    assert.equal(res.status, 200);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    const patches = [];
+    (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n\n')) >= 0) {
+            const frame = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            if (frame.includes('event: patch')) patches.push(JSON.parse(frame.split('data: ')[1]));
+          }
+        }
+      } catch {}
+    })();
+    const waitFor = async (fn) => {
+      for (let n = 0; n < 50 && !patches.some(fn); n++) await new Promise((r) => setTimeout(r, 100));
+      return patches.find(fn);
+    };
+    try {
+      const { routeDetour } = (await create()).data;
+      assert.ok(await waitFor((p) => p.routeDetour?.id === routeDetour.id && p.routeDetour.version === 1), 'llega el desvío nuevo');
+      await s.api(`/api/detours/${routeDetour.id}`, { method: 'PATCH', token: admin, body: { reason: 'Cambio en vivo' } });
+      assert.ok(await waitFor((p) => p.routeDetour?.id === routeDetour.id && p.routeDetour.reason === 'Cambio en vivo'), 'llega la edición');
+      await s.api(`/api/detours/${routeDetour.id}`, { method: 'PATCH', token: admin, body: { active: false } });
+      assert.ok(await waitFor((p) => p.routeDetour?.id === routeDetour.id && p.routeDetour.active === false), 'llega la desactivación');
+      await s.api(`/api/detours/${routeDetour.id}`, { method: 'DELETE', token: admin });
+      assert.ok(await waitFor((p) => p.deletedRouteDetourId === routeDetour.id), 'llega el borrado');
+    } finally {
+      ctl.abort();
+    }
+  });
 });
 
 describe('Sugerencia de ruta alterna (servicio de calles simulado)', () => {
@@ -191,4 +232,5 @@ describe('Sugerencia de ruta alterna (servicio de calles simulado)', () => {
       assert.equal(pub.status, 201, pub.text);
     }
   });
+
 });
