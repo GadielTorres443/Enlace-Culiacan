@@ -52,7 +52,7 @@ export async function startServer(extraEnv = {}) {
       ...extraEnv,
       GOV_USER,
       GOV_PASS,
-      TRUST_PROXY: '',
+      TRUST_PROXY: extraEnv.TRUST_PROXY ?? '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

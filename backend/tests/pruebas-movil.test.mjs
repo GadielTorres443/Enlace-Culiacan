@@ -278,3 +278,14 @@ test('disyuntor: tras varios fallos seguidos deja de consultar un rato', async (
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(d.abierto, false);
 });
+
+test('con TRUST_PROXY=1 una IP inventada en X-Forwarded-For no evita los límites', async (t) => {
+  const s = await startServer({ TRUST_PROXY: '1' });
+  t.after(() => s.stop());
+  const intento = (xff) =>
+    s.api('/api/auth/login', { method: 'POST', headers: { 'X-Forwarded-For': xff }, body: { username: 'x@example.test', password: 'mala' } });
+  let last;
+  for (let i = 0; i < 30; i++) last = await intento(`10.0.0.${i}, 9.9.9.9`);
+  assert.equal(last.status, 429);
+  assert.notEqual((await intento('8.8.4.4')).status, 429, 'otro usuario real no queda bloqueado');
+});

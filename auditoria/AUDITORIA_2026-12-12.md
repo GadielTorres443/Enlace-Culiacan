@@ -19,7 +19,9 @@ Método: lectura de todo el servidor y de los flujos críticos del frontend, y p
 | 10 | `docker compose up` fallaba en una copia limpia si no existía `.env`. | `env_file` obligatorio. | `.env` es opcional (Compose 2.24 o superior). |
 | 11 | Si otro teléfono recuperaba el perfil, el chofer seguía viendo «En ruta» sin transmitir nada. | La app tragaba el error 401 de ubicación y latido. | La app desvincula el perfil y lo manda a «Ya estoy registrado». |
 
-## 2. Pendientes, de grave a leve (no corregidos)
+## 2. Pendientes, de grave a leve
+
+> **Actualización del mismo día:** corregidos todos menos el 2 (credenciales, se deja para el final). El 6 queda disponible pero apagado hasta definir `RETENTION_DAYS`. Detalle en [pruebas-movil-2026-12-12.md](pruebas-movil-2026-12-12.md).
 
 ### Medios
 1. **Recuperar perfil es débil.** Solo pide licencia o número económico + últimos 4 dígitos del teléfono; el número económico es público en `/api/state`. Con 5 intentos por operador cada 15 min, alguien puede adivinar los 10,000 posibles en unas semanas, o bloquear a propósito a un chofer (5 fallos = 15 min). *Mejora:* validar con un código SMS/correo (ya existen los canales del registro) o un PIN propio.

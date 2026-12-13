@@ -64,7 +64,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 | `backend/db.mjs` · `conexion.mjs` · `env.mjs` | Formateo de filas, conexión PostgreSQL con migraciones y lectura de `.env` |
 | `backend/registro/` | Registro verificado: rutas, correo/SMS, validación de documentos, huellas |
 | `backend/reports.mjs` · `volcado.mjs` · `respaldar.mjs` · `restaurar.mjs` · `migrar-sqlite.mjs` | Reportes, respaldos y migración |
-| `backend/migrations/` | `0001` esquema base · `0002` registro verificado y aire · `0003` desvíos |
+| `backend/migrations/` | `0001` esquema base · `0002` registro verificado y aire · `0003` desvíos · `0004` sesiones con huella |
 | `backend/tests/` | Pruebas (`npm test`, sobre un PostgreSQL desechable): API, aprobación, aire, desvíos, registro, reportes, respaldo y auditoría |
 | `demo/src/` | Frontend: `App.jsx`, `components/`, `utils/`, `data/` (47 rutas oficiales), `hooks/` |
 | `scripts/` | PostgreSQL local de desarrollo; datos de calles (`calles-preparar`, `calles-comparar`, `osm-cobertura`) |
@@ -76,7 +76,12 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 - Informe [auditoria/CALLES_Culiacan.md](auditoria/CALLES_Culiacan.md): la base de calles será OpenStreetMap; INEGI sirve para contrastar; no se encontraron calles publicadas por el IMPLAN (pendiente pedirlas).
 - `backend/ruteo.mjs` unifica el ruteo (trazo, desvíos, caminatas) con dos motores: `publico` (por defecto) y `valhalla` (propio, `ROUTING_ENGINE=valhalla`), con respaldo al servicio público. Con Valhalla el tramo cerrado se bloquea en la petición.
 - `docker-compose.yml` ahora tiene el servicio opcional `valhalla` (perfil `calles`); scripts `npm run calles:preparar` (descarga y recorta Culiacán), `calles:comparar` y `scripts/osm-cobertura.mjs`. Instrucciones en [INSTALACION.md](INSTALACION.md).
-- **Estado:** motor propio **activo** en el equipo de desarrollo (`ROUTING_ENGINE=valhalla` en `.env`, contenedor `valhalla` en el puerto 8002). Pruebas: 11 ms de mediana contra 193 ms del público; evita el tramo cerrado en 11 de 12 casos (el público, 1 de 12); trazos GTFS a < 5 m de una calle ([auditoria/](auditoria/)). **Volver atrás:** borrar `ROUTING_ENGINE` del `.env` y reiniciar el servidor (`GET /api/health` muestra el motor activo). Pendiente: calles del IMPLAN y revisar el cierre en R004.
+- **Estado:** motor propio **activo** en el equipo de desarrollo (`ROUTING_ENGINE=valhalla` en `.env`, contenedor `valhalla` en el puerto 8002). Pruebas: 11 ms de mediana contra 193 ms del público; evita el tramo cerrado en 11 de 12 casos (el público, 1 de 12); trazos GTFS a < 5 m de una calle ([auditoria/](auditoria/)). **Volver atrás:** borrar `ROUTING_ENGINE` del `.env` y reiniciar el servidor (`GET /api/health` con sesión del panel muestra el motor activo). Pendiente: calles del IMPLAN y revisar el cierre en R004.
+
+### 12 de diciembre · Pruebas con el teléfono real
+- Informe [auditoria/pruebas-movil-2026-12-12.md](auditoria/pruebas-movil-2026-12-12.md): 11 fallos graves y 34 medianos o leves corregidos; de los 21 pendientes de la auditoría solo quedan las credenciales del administrador.
+- Nuevo: recuperar perfil exige un código al celular registrado (`backend/registro/recuperar.mjs`, `RecoverCode.jsx`); `backend/retencion.mjs` (apagado sin `RETENTION_DAYS`); `backend/disyuntor.mjs` para servicios externos; `npm run clave`; migración `0004`.
+- `TRUST_PROXY` ahora es el **número** de proxies propios.
 
 ## Cómo correrlo
 
@@ -84,7 +89,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 npm run setup        # una sola vez: dependencias y compilación
 npm run bd:local     # PostgreSQL local (en otra terminal), o define DATABASE_URL
 npm start            # http://localhost:4000
-npm test             # 67 pruebas
+npm test             # 87 pruebas
 npm --prefix demo run build
 ```
 
@@ -99,4 +104,5 @@ npm --prefix demo run build
 
 - **Credenciales por defecto del administrador** (`GOV_USER` / `GOV_PASS`, la tarea «Completar credenciales de evaluación»): se cambian al final, antes de cualquier uso fuera de una demo.
 - La validación de licencia e INE es **simulada** hasta contar con el convenio y la documentación del servicio oficial.
-- Lista de mejoras leves y medias en [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md) (recuperación de perfil más fuerte, purga de tablas, `TRUST_PROXY` detrás de proxy, entre otras).
+- Decidir `RETENTION_DAYS`: la limpieza de historial, eventos y avisos existe, pero está apagada porque borra en definitiva.
+- Notificaciones push desde el servidor: hoy el aviso de llegada funciona en segundo plano solo mientras Android mantenga Chrome abierto.

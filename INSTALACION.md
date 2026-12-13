@@ -44,7 +44,8 @@ Copia `.env.example` como `.env` y ajusta lo necesario. Todas las variables son 
 | `ROUTING_TIMEOUT_MS` | `5000` | Espera máxima por trayecto. |
 | `ROUTING_CLOSURE_WIDTH_M` `ROUTING_CLOSURE_TRIM_M` `ROUTING_EXCLUDE_MAX_PERIMETER_M` | `14` `25` `9500` | Cómo se bloquea el tramo cerrado en el motor propio (ancho, extremos que se dejan libres, perímetro máximo que acepta Valhalla). |
 | `CALLES_DIR` `CALLES_BBOX` `VALHALLA_PORT` | `data/calles` · área de Culiacán · `8002` | Datos y puerto del motor propio (ver `npm run calles:preparar`). |
-| `TRUST_PROXY` | vacío | `1` si hay proxy inverso (nginx, Caddy, Cloudflare). |
+| `TRUST_PROXY` | vacío | Cuántos proxies inversos propios hay delante (nginx, Caddy, Cloudflare): normalmente `1`. |
+| `RETENTION_DAYS` | vacío (no borra) | Días que se conservan historial GPS, eventos y avisos. El borrado es definitivo. |
 | `CORS_ORIGIN` | automático | Solo si el frontend se sirve desde otro dominio. |
 | `VITE_API_BASE` / `VITE_API_PROXY` | vacío / `http://localhost:4000` | Solo apps empaquetadas / desarrollo de Vite. |
 
@@ -66,7 +67,7 @@ Requisitos: Docker (con Compose) y ~2 GB de RAM libres; ~1 GB de disco para el e
 1. `npm run calles:preparar` descarga el extracto de México de Geofabrik (≈650 MB, una vez), lo recorta al área de Culiacán (`CALLES_BBOX`) con osmium (instalado o vía Docker) y deja `data/calles/culiacan.osm.pbf`.
 2. `docker compose --profile calles up -d valhalla` (o `npm run calles:preparar -- --iniciar`). La primera vez construye los tiles (minutos); revisa `docker compose logs -f valhalla`. Está en el puerto local 8002.
 3. `npm run calles:comparar` compara el motor con el servicio público sobre trayectos reales de las 47 rutas y guarda `auditoria/calles-comparacion.json`. `npm run calles:desvios` cierra tramos de rutas reales y compara el rodeo de ambos motores; `npm run calles:calidad` revisa el trazo GTFS contra las calles y sus sentidos. `node scripts/osm-cobertura.mjs` mide la cobertura de OSM (nombres, sentidos).
-4. Para activarlo: `ROUTING_ENGINE=valhalla` en `.env` y reiniciar el servidor. `GET /api/health` muestra el motor activo y cuántas veces se usó el respaldo. Para volver atrás, quita la variable.
+4. Para activarlo: `ROUTING_ENGINE=valhalla` en `.env` y reiniciar el servidor. `GET /api/health` con la sesión del panel muestra el motor activo y cuántas veces se usó el respaldo. Para volver atrás, quita la variable.
 
 **Migrar a otro equipo:** copia el proyecto, `npm run setup`, `npm run calles:preparar` y levanta el perfil `calles`; no hay rutas fijas (todo sale de variables). **Actualizar datos de OSM:** `npm run calles:preparar -- --actualizar --iniciar` (reconstruye los tiles). Los datos son © colaboradores de OpenStreetMap (ODbL). Valhalla rechaza en una petición más de 10 000 m de perímetro de bloqueo; un cierre muy largo no se bloquea en el motor y se valida por solape como antes. Si un tramo cerrado bloquea también las calles que lo cruzan en el interior del cierre, es intencional (es conservador).
 
@@ -75,7 +76,8 @@ Requisitos: Docker (con Compose) y ~2 GB de RAM libres; ~1 GB de disco para el e
 
 ## Respaldar y restaurar la base
 - **Respaldar** (con el servidor encendido; conserva los últimos 14, formato `.ndjson.gz` sin necesitar `pg_dump`): `npm run backup` (Windows: `backend\respaldar.bat`). Prográmalo a diario.
-- **Restaurar:** `npm run restore -- <archivo.ndjson.gz>` (a una base vacía) o con `--reemplazar` para sobrescribir. Los respaldos no incluyen sesiones de administración ni registros en curso.
+- **Restaurar:** `npm run restore -- <archivo.ndjson.gz>` (a una base vacía) o con `--reemplazar` para sobrescribir. Los respaldos no incluyen sesiones de administración, registros en curso ni la clave interna: ejecuta `npm run clave` y guarda ese `APP_SECRET` junto al respaldo.
+- **Docker:** el contenedor corre sin privilegios. Si el volumen `/data` viene de una versión anterior, ejecuta una vez `docker compose run --rm --no-deps --user root enlace chown -R node:node /data`.
 - Para producción en la nube, activa además los respaldos nativos de tu proveedor PostgreSQL.
 
 ## Migrar de servidor

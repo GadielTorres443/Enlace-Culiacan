@@ -309,7 +309,7 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 
 | Método | Ruta | Auth Admin | Descripción |
 |---|---|---|---|
-| `GET` | `/api/health` | No | Estado del servidor, base de datos, clientes SSE y conteos de tablas. |
+| `GET` | `/api/health` | Opcional | Público: solo `{ok:true}`. Con sesión: motor de calles, clientes SSE y conteos de tablas. |
 | `GET` | `/api/state` | No | Instantánea: `drivers`, `hotspots`, últimas 50 `alerts`, `routeOverrides` y `routeDetours`. |
 | `GET` | `/api/events` | No | Flujo SSE (`?cid=&scope=all\|filtered&routes=&driverId=`). Emite `state`, `loc` y `patch`. |
 | `PATCH` | `/api/events/sub` | No | Cambia el filtro de un cliente SSE y devuelve posiciones compactas activas. |
@@ -332,7 +332,8 @@ Las respuestas públicas (`/api/state`, `/api/events` y los avisos) no incluyen 
 | `POST` | `/api/registro/iniciar` · `/verificar` · `/reenviar` · `/documentos` | No (encabezado `X-Registro-Token`) | Pasos del registro: envía y valida códigos de correo y SMS (expiran, intentos y reenvíos limitados) y valida licencia e INE mediante el adaptador configurado. |
 | `POST` | `/api/drivers` | No | Registra un operador (con registro verificado completo cuando está activo; valida licencia/unidad únicas) y devuelve su `driverToken`. Queda pendiente de aprobación. |
 | `PATCH` | `/api/drivers/:id/ac` | Chofer o Admin | Activa o desactiva el aire acondicionado de la unidad. |
-| `POST` | `/api/drivers/recover` | No | Recupera perfil por licencia o número económico **más** los últimos 4 dígitos del teléfono; emite un `driverToken` nuevo y desvincula el dispositivo anterior. |
+| `POST` | `/api/drivers/recover` | No | Recupera perfil por licencia o número económico **más** los últimos 4 dígitos del teléfono. Con registro verificado responde `202` y envía un código al celular registrado (o al correo si el SMS falla). |
+| `POST` | `/api/drivers/recover/confirm` | No | `{recoveryId, code}`: emite un `driverToken` nuevo y desvincula el dispositivo anterior. |
 | `PATCH` | `/api/drivers/:id` | Chofer o Admin | Actualiza datos personales, unidad, placas, ruta o accesibilidad. |
 | `PATCH` | `/api/drivers/:id/location` | Chofer o Admin | Recibe GPS (solo en turno: fuera de turno responde `ignored` y no lo guarda ni lo publica), calcula rumbo, detecta desvío (> 350 m) y empalmes (< 450 m), guarda historial cada 25 s y emite `loc`. Soporta `?compact=1`. |
 | `PATCH` | `/api/drivers/:id/heartbeat` | Chofer o Admin | Mantiene viva la señal sin mover coordenadas. |
@@ -427,7 +428,7 @@ La URL `*.trycloudflare.com` aparece en la salida; cambia en cada ejecución y d
 | `GOV_USER` | `movilidad@culiacan.gob.mx` | Correo de acceso al Panel de Administración. |
 | `GOV_PASS` | `EnlaceCLN2026` | Contraseña de acceso (**credencial de evaluación**; cámbiala antes de cualquier uso real). |
 | `CORS_ORIGIN` | Automático según host/localhost | Restringe el origen CORS permitido en producción. |
-| `DATABASE_URL`, `BACKUP_DIR`, `APP_SECRET`, `EMAIL_MODE`, `SMS_MODE`, `GOV_VERIFY_MODE`, `TRUST_PROXY`, `VITE_API_BASE` | Ver `.env.example` | Instalación, respaldos y migración: ver [INSTALACION.md](INSTALACION.md). |
+| `DATABASE_URL`, `BACKUP_DIR`, `APP_SECRET`, `EMAIL_MODE`, `SMS_MODE`, `GOV_VERIFY_MODE`, `TRUST_PROXY`, `RETENTION_DAYS`, `VITE_API_BASE` | Ver `.env.example` | Instalación, respaldos y migración: ver [INSTALACION.md](INSTALACION.md). |
 
 Ejemplo: `$env:GOV_PASS = 'UnaClaveSegura'; node backend/server.mjs`
 
@@ -455,10 +456,10 @@ Antes de presentar: ejecuta `npm --prefix demo run build`, enciende el servidor,
 - El túnel de Cloudflare expone toda la aplicación a internet; apágalo cuando no se necesite.
 - No subas `.env` ni respaldos de la base a repositorios: contienen credenciales y datos de operadores. `.dockerignore` ya excluye `_respaldo*`, `_respaldos_bd` y `*.db` de la imagen.
 - Los CSV exportados neutralizan fórmulas (`=`, `+`, `-`, `@`) que lleguen en avisos públicos.
-- Detrás de un proxy inverso define `TRUST_PROXY=1`; sin él todos los usuarios comparten IP y los límites de intentos se vuelven globales.
+- Detrás de un proxy inverso define `TRUST_PROXY` con el número de proxies propios (normalmente `1`); sin él todos los usuarios comparten IP y los límites de intentos se vuelven globales.
 - Define `APP_SECRET` en `.env` y consérvalo con los respaldos: sin él, al restaurar en otro servidor no se detectan INE duplicados.
 - Las migraciones se comparan por huella sin importar CRLF/LF (`.gitattributes` fija LF en `*.sql`): nunca edites una migración ya aplicada, crea otra.
-- Pendientes de seguridad y mejoras: [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md).
+- Auditoría y pruebas con el teléfono: [auditoria/AUDITORIA_2026-12-12.md](auditoria/AUDITORIA_2026-12-12.md) y [auditoria/pruebas-movil-2026-12-12.md](auditoria/pruebas-movil-2026-12-12.md).
 - En producción define `NODE_ENV=production` (los códigos de verificación nunca se imprimen) y configura SMTP/SMS reales.
 
 ### Problemas frecuentes
