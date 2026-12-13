@@ -292,7 +292,7 @@ El ahorro funciona de forma **automática y sin botones**, y aplica **únicament
 | **Descarga en segundo plano del mapa local** | `offlineMapCache.js`, `App.jsx`, `sw.js` | Al pedir permiso de ubicación descarga los mosaicos Esri de Culiacán (zoom 12–14 + zona real del GPS) en `enlace-culiacan-tiles-v3` (vigencia 14 días); después se sirven desde caché (~0 KB). |
 | **Compresión Brotli / Gzip** | `server.mjs` | Comprime estáticos, JSON y exportaciones, con caché en memoria. |
 | **SSE por deltas filtrados** | `server.mjs`, `api.js`, `App.jsx` | `loc` (~184 B) solo de las rutas visibles y `patch` (~350 B) en cambios; `PATCH /api/events/sub` cambia filtros sin reconectar. |
-| **Pausa en segundo plano** | `App.jsx` | Detiene SSE cuando se minimiza la pestaña y reconecta al volver. |
+| **Pausa en segundo plano** | `App.jsx` | Detiene SSE cuando se minimiza la pestaña y reconecta al volver, salvo que el pasajero tenga un aviso pedido. |
 | **Caché PWA** | `sw.js` | `enlace-culiacan-v7` (recursos), `enlace-culiacan-tiles-v3` (hasta **450** mosaicos, Cache-First) y `enlace-culiacan-fonts-v1`; HTML en Network-First para no mostrar versiones viejas; nunca cachea la API ni SSE. |
 | **GPS adaptativo y respuesta compacta** | `DriverApp.jsx`, `api.js`, `server.mjs` | Filtra puntos estacionarios, heartbeat condicional y respuesta `?compact=1` (~40 B). |
 | **Búsqueda local primero y caché de caminatas** | `PassengerApp.jsx`, `api.js` | Consulta el catálogo offline antes de `/api/geocode` y guarda `/api/trip-details` en `sessionStorage`. |

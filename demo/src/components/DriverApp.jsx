@@ -221,7 +221,8 @@ export default function DriverApp({
   const [shiftError, setShiftError] = useState('');
   const [shiftSummary, setShiftSummary] = useState(null);
   const [shiftClosedRemotely, setShiftClosedRemotely] = useState(false);
-  const stoppingRef = useRef(false);
+  const stoppingRef = useRef(false); // el chofer pidió cerrar su turno
+  const lastFixRef = useRef(0); // última lectura real del GPS, aunque no se haya enviado
   const [elapsedSec, setElapsedSec] = useState(0);
 
   // Safe timer & callback refs (prevents racing timeouts & GPS watcher teardowns)
@@ -340,8 +341,10 @@ export default function DriverApp({
     const prev = prevShiftRef.current;
     prevShiftRef.current = { id: myDriver?.id ?? null, status: myDriver?.status ?? null };
     if (!myDriver || prev.id !== myDriver.id) return;
+    const stoppedByDriver = stoppingRef.current;
+    stoppingRef.current = false;
     if (myDriver.status === 'active') setShiftClosedRemotely(false);
-    else if (prev.status === 'active' && !stoppingRef.current) {
+    else if (prev.status === 'active' && !stoppedByDriver) {
       setShiftClosedRemotely(true);
       playProximityChime();
       speakText('Atención: su turno se cerró y ya no se transmite su ubicación.', voiceEnabled);
@@ -494,6 +497,7 @@ export default function DriverApp({
     }
 
     const onPos = (pos) => {
+      lastFixRef.current = Date.now();
       const lat = Number(pos.coords.latitude.toFixed(5));
       const lng = Number(pos.coords.longitude.toFixed(5));
       const speedKmh =
@@ -553,6 +557,8 @@ export default function DriverApp({
   useEffect(() => {
     if (!isOnShift || !myDriver?.id) return undefined;
     const timer = setInterval(() => {
+      // El latido da por reciente la posición: sin lecturas del GPS dejaría el camión «en vivo» en un punto viejo
+      if (!demo && Date.now() - lastFixRef.current > 90000) return;
       if (Date.now() - lastSentGpsRef.current.ts >= 55000) {
         if (onHeartbeatRef.current) onHeartbeatRef.current(myDriver.id);
       }
@@ -765,9 +771,9 @@ export default function DriverApp({
         speakText('Jornada finalizada. La transmisión de ubicación ha sido detenida.');
       }
     } catch (err) {
+      stoppingRef.current = false;
       showFeedback(err.message || 'Error al finalizar turno', 3000);
     } finally {
-      setTimeout(() => (stoppingRef.current = false), 0);
       setTogglingShift(false);
     }
   };

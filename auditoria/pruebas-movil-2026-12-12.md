@@ -2,7 +2,7 @@
 
 **Equipo:** Moto g34, Android 15, Chrome, 411 × 814 px útiles, conectado por USB. Panel de Administración en Edge (1414 px).
 **Entorno:** servidor y base de datos temporales (puerto 4100); no se tocaron los datos reales del puerto 4000.
-**Resultado:** 11 fallos graves y 34 medianos o leves corregidos. De los 21 pendientes de la auditoría anterior quedan 20 corregidos y 1 para el final (credenciales del administrador). Pruebas automáticas: **87 de 87** (antes 67).
+**Resultado:** 12 fallos graves y 34 medianos o leves corregidos. De los 21 pendientes de la auditoría anterior quedan 20 corregidos y 1 para el final (credenciales del administrador). Pruebas automáticas: **87 de 87** (antes 67).
 
 ## 1. Fallos graves
 
@@ -19,7 +19,7 @@ En «Comprobación» se indica si el fallo se reprodujo o si se encontró leyend
 - **Qué hacía:** al volver del correo o de los mensajes, el chofer regresaba al paso 1 y debía pedir códigos nuevos. A los 5 intentos quedaba bloqueado una hora.
 - **Cómo se producía:** iniciar el registro, cambiar de aplicación y volver cuando Android ya había descartado la pestaña; o recargar; o tocar «Ya estoy registrado» y regresar.
 - **Causa:** el avance solo vivía en la memoria de la página.
-- **Corrección:** el avance se guarda en la pestaña (sin imágenes de documentos) y se retoma en el mismo paso.
+- **Corrección:** el avance se guarda en la pestaña (la clave de elector nunca) y se retoma en el mismo paso.
 - **Comprobación:** reproducido y verificado en el teléfono.
 
 ### G3. Si fallaba el SMS, el registro quedaba sin salida
@@ -76,12 +76,20 @@ En «Comprobación» se indica si el fallo se reprodujo o si se encontró leyend
 - **Causa:** para ahorrar datos, la app cortaba el tiempo real en segundo plano aunque hubiera un aviso pedido.
 - **Corrección:** con un aviso pedido la conexión sigue abierta.
 - **Comprobación:** encontrado leyendo el código; verificado en el teléfono: la notificación de Android llegó con Chrome en segundo plano.
-- **Límite:** si Android cierra Chrome por completo o pasan muchos minutos con la pantalla apagada, puede no llegar. Garantizarlo requiere notificaciones push desde el servidor, que hoy no existen.
+- **Límite medido:** en este teléfono Android congeló Chrome unos 60 segundos después de salir de la app. Pasado ese tiempo el aviso **no llega** hasta volver a abrirla. Para garantizarlo hacen falta notificaciones push desde el servidor, que hoy no existen.
 
 ### G11. Recuperar el perfil de un chofer era fácil de adivinar (pendiente 1 de la auditoría)
 - **Qué hacía:** con el número económico, que es público, y 4 dígitos del teléfono se tomaba el control de la unidad.
 - **Corrección:** ahora se envía un código al celular registrado (o al correo si el SMS falla): 5 intentos, 10 minutos, un solo uso.
 - **Comprobación:** prueba automática y verificado en el teléfono, incluso recargando a media captura.
+
+### G12. El camión seguía «en vivo» en un punto viejo cuando el Chofer no tenía GPS
+- **Qué hacía:** el pasajero veía la unidad como reciente aunque llevara minutos sin moverse en el mapa, y el turno no se cerraba.
+- **Cómo se producía:** con el turno activo, dejar la app sin lecturas de GPS. En el teléfono pasó al salir de Chrome, y al caducar el permiso «Permitir esta vez».
+- **Causa:** la app manda un latido cada minuto y el servidor lo tomaba como una posición nueva.
+- **Corrección:** sin lecturas del GPS en los últimos 90 segundos no se manda el latido. A los 5 minutos la unidad sale «sin señal» y a los 15 se cierra el turno, con aviso al chofer.
+- **Comprobación:** reproducido con el GPS real; después de corregir, 2 minutos sin GPS no generaron ningún envío.
+- **Límite:** Chrome no entrega GPS en segundo plano. El chofer debe dejar la app abierta (la pantalla se mantiene encendida) y elegir «Permitir al visitar el sitio». Transmitir con el teléfono guardado requiere una app nativa.
 
 ## 2. Fallos medianos y leves corregidos
 
@@ -138,6 +146,8 @@ En «Comprobación» se indica si el fallo se reprodujo o si se encontró leyend
 | Seguridad | 14 acciones privadas sin sesión (todas 401), datos personales en lo público (ninguno), JSON inválido, rutas de archivo maliciosas, cuerpo de 9 MB, cabeceras | Pasa |
 | Automáticas | `npm test`, 87 pruebas | 87 de 87 |
 | Docker | La imagen compila, corre sin privilegios y escribe solo en `/data` | Pasa |
+
+**Corregido en código, sin comprobar en pantalla:** los puntos 6, 8, 12 y 18 de la sección 2, y el mensaje «no se pudo enviar» del punto 1.
 
 **No se probó:** envío real de SMS y correo (faltan credenciales), lector de pantalla TalkBack, iPhone, batería en un turno completo, y la imagen Docker junto con su base de datos.
 

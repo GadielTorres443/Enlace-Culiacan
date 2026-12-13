@@ -79,7 +79,7 @@ Stack: React 18 + Vite 6 + Leaflet (frontend), Node.js sin framework (`node:http
 - **Estado:** motor propio **activo** en el equipo de desarrollo (`ROUTING_ENGINE=valhalla` en `.env`, contenedor `valhalla` en el puerto 8002). Pruebas: 11 ms de mediana contra 193 ms del público; evita el tramo cerrado en 11 de 12 casos (el público, 1 de 12); trazos GTFS a < 5 m de una calle ([auditoria/](auditoria/)). **Volver atrás:** borrar `ROUTING_ENGINE` del `.env` y reiniciar el servidor (`GET /api/health` con sesión del panel muestra el motor activo). Pendiente: calles del IMPLAN y revisar el cierre en R004.
 
 ### 12 de diciembre · Pruebas con el teléfono real
-- Informe [auditoria/pruebas-movil-2026-12-12.md](auditoria/pruebas-movil-2026-12-12.md): 11 fallos graves y 34 medianos o leves corregidos; de los 21 pendientes de la auditoría solo quedan las credenciales del administrador.
+- Informe [auditoria/pruebas-movil-2026-12-12.md](auditoria/pruebas-movil-2026-12-12.md): 12 fallos graves y 34 medianos o leves corregidos; de los 21 pendientes de la auditoría solo quedan las credenciales del administrador.
 - Nuevo: recuperar perfil exige un código al celular registrado (`backend/registro/recuperar.mjs`, `RecoverCode.jsx`); `backend/retencion.mjs` (apagado sin `RETENTION_DAYS`); `backend/disyuntor.mjs` para servicios externos; `npm run clave`; migración `0004`.
 - `TRUST_PROXY` ahora es el **número** de proxies propios.
 
@@ -105,4 +105,4 @@ npm --prefix demo run build
 - **Credenciales por defecto del administrador** (`GOV_USER` / `GOV_PASS`, la tarea «Completar credenciales de evaluación»): se cambian al final, antes de cualquier uso fuera de una demo.
 - La validación de licencia e INE es **simulada** hasta contar con el convenio y la documentación del servicio oficial.
 - Decidir `RETENTION_DAYS`: la limpieza de historial, eventos y avisos existe, pero está apagada porque borra en definitiva.
-- Notificaciones push desde el servidor: hoy el aviso de llegada funciona en segundo plano solo mientras Android mantenga Chrome abierto.
+- **Segundo plano en Android:** Chrome se congela cerca de 1 minuto después de salir de la app. El aviso de llegada necesita push desde el servidor, y el GPS del Chofer con el teléfono guardado, una app nativa.
